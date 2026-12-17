@@ -28,6 +28,32 @@ class T9(val dict: WordDictionary, var history: UserHistory? = null) {
         return b.toString()
     }
 
+    /**
+     * Key presses the same (lowercase) [word] takes on an old multi-tap keypad: a letter is its
+     * place on its key (s = 7777), the apostrophe its place on key 1, and two letters in a row on
+     * the same key cost one more press (the "next" key, instead of waiting for the cursor). For the
+     * keystrokes T9 saves ([TypingStats.Stat.SAVED_T9]).
+     */
+    fun multiTapPresses(word: String): Int {
+        var n = 0
+        var prevKey = ' '
+        for (c in word) {
+            val key: Char
+            val place: Int
+            if (c == '\'') {
+                key = '1'; place = PUNCT.indexOf("'") + 1
+            } else {
+                val d = digitOf[c]
+                if (d == null) { n++; prevKey = ' '; continue }
+                key = d; place = keys[d]!!.indexOf(c) + 1
+            }
+            if (key == prevKey) n++
+            n += place
+            prevKey = key
+        }
+        return n
+    }
+
     data class Result(
         /** words whose sequence is exactly the typed one, best first */
         val exact: List<String>,

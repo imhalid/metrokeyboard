@@ -9,8 +9,7 @@ to Kotlin.
 - **Metro look**: flat square keys, hairline gaps, Segoe-style labels (Selawik), accent-coloured
   press feedback and key preview, the 20 Windows Phone accent colours, dark / light / system theme.
   Windows 10 Mobile colours (charcoal, lighter function keys), the language shown on the space
-  bar (swipe it to switch), and the cursor control nub in the middle of the letters (between
-  g h v b on Turkish Q, between g and v on English): drag it to move the cursor.
+  bar (swipe it to switch). The cursor is moved from the text editing panel in the bar.
 - **Layouts**: English QWERTY, Turkish Q (ğ ü ş ı i ö ç), two symbol pages (1/2, 2/2), emoji panel
   with categories and recents, phone/number keypad, e-mail (`@`, `.com`) and URL variants.
 - **Word Flow (shape writing)**: slide across the letters; the trace is drawn in the accent colour,
@@ -66,6 +65,15 @@ to Kotlin.
   seda-v0.2 *balanced* (90.7 MB). The best installed pack is used. Listening stops by itself after
   8 s without new words. The text is spoken-form (lowercase, no punctuation, numbers as words): seda's
   formatter model (punctuation, casing, digits) needs ONNX Runtime's Java API and is not used yet.
+- **Typing statistics and milestones** (settings → *typing statistics*): words by how they went in
+  (typed, picked from suggestions, Word Flow, T9, voice, shortcuts), keystrokes saved per method
+  (a pick saves the letters not typed, a flowed word its length − 1, T9 the presses of multi-tap
+  keypads, a shortcut its phrase − trigger), how far your finger flowed (measured with the screen's
+  density), corrections kept and undone, dictated words and listening time, typing speed (characters
+  ÷ 5 per minute of active typing; pauses over 5 s don't count), streaks, the last 30 days as bars, and
+  24 tiered milestones (a short accent banner in the bar when one is reached). Counts only, never text;
+  nothing is counted in password and private fields. Setting *keep typing statistics* (on), *reset
+  statistics* on the page.
 - **Personal dictionary** (settings → *personal dictionary*): the learned words per language, with
   search, delete, add and clear; export / import of all words and shortcuts as a plain text file.
 

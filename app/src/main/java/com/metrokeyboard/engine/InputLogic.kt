@@ -124,6 +124,8 @@ class InputLogic(editor: TextSink) {
         fun onShift(state: ShiftState)
         /** the logic rewrote text before the cursor by itself (a sentence pass): not a cursor move */
         fun onTextReplaced() {}
+        /** typing just reached these milestones (never in incognito fields: nothing is counted there) */
+        fun onMilestones(reached: List<Milestone>) {}
     }
 
     var listener: Listener? = null
@@ -143,6 +145,20 @@ class InputLogic(editor: TextSink) {
     private val composing = StringBuilder()
     var composingIsGesture = false
         private set
+
+    /** typing statistics (counts only, see [TypingStats]); null while the setting is off */
+    var stats: TypingStats? = null
+    /** the flowed word on screen, counted once it stays (null: none, or it was taken back) */
+    private var flowPending: String? = null
+    /** the composing word was resumed by backspacing into it: it was counted when it was first finished */
+    private var composingResumed = false
+    /** letters typed in a field without suggestions (they are committed one by one, never composing) */
+    private var rawRun = 0
+    private var rawHasLetter = false
+    /** "next" presses for the T9 word being typed */
+    private var t9Nexts = 0
+    /** the text going through [onText] is an emoji from the emoji panel (one character typed) */
+    private var emojiInput = false
 
     /** T9 predictive text: set while the phone keypad is the letter keyboard, null otherwise */
     var t9: T9? = null
@@ -209,6 +225,13 @@ class InputLogic(editor: TextSink) {
 
     /** the cursor moved by itself (user tapped elsewhere): forget everything about the current word */
     fun onCursorMovedExternally() {
+        // the word being typed stays in the text as it is: it is finished
+        settleFlow()
+        if (composing.isNotEmpty() && !composingIsGesture) {
+            val w = composing.toString()
+            if (composingIsT9) countT9(w, t9Digits.length + t9Nexts) else if (!composingResumed) countTapped(w)
+        }
+        endRawWord()
         if (composing.isNotEmpty()) sink.finishComposing()
         resetState()
         lastCommittedWord = previousWord()
@@ -218,6 +241,11 @@ class InputLogic(editor: TextSink) {
 
     private fun resetState() {
         sink.forget()
+        flowPending = null
+        composingResumed = false
+        rawRun = 0
+        rawHasLetter = false
+        t9Nexts = 0
         externalComposing = false
         lastResult = null
         composingContext = null
@@ -266,23 +294,27 @@ class InputLogic(editor: TextSink) {
             onChar(text, caseable)
         } else {
             // ".com", emoji sequences ...
+            tick()
             sink.startTyping()
             sink.beginBatch()
             finishWord(autoCorrect = false, separator = "")
             sink.commit(text)
             sink.endBatch()
+            count { add(TypingStats.Stat.CHARS, if (emojiInput) 1L else text.length.toLong()) }
             afterNonWord()
         }
     }
 
     fun onChar(c: String, caseable: Boolean = true) {
         val ch = c[0]
+        tick()
         lastCorrection = null
         sink.startTyping()
         sink.beginBatch()
         if (composingIsT9 && (isWordChar(ch) || ch == '\'')) finishWord(autoCorrect = false, separator = "")
         if (isWordChar(ch) || (ch == '\'' && composing.isNotEmpty() && !composingIsGesture)) {
             if (composingIsGesture) {
+                settleFlow()
                 sink.finishComposing()
                 composingIsGesture = false
                 composing.setLength(0)
@@ -294,6 +326,8 @@ class InputLogic(editor: TextSink) {
             if (suggestionsOn) sink.setComposing(composing.toString()) else {
                 sink.commit(out)
                 composing.setLength(0)
+                rawRun++
+                if (ch.isLetter()) rawHasLetter = true
             }
             if (shift == ShiftState.ON && caseable) {
                 shift = ShiftState.OFF
@@ -308,6 +342,7 @@ class InputLogic(editor: TextSink) {
         val hadWord = composing.isNotEmpty()
         val corrects = ch in CORRECTING_PUNCT
         finishWord(autoCorrect = corrects, separator = "")
+        count { add(TypingStats.Stat.CHARS, 1) }
         if (autoSpaced && ch in ATTACHING_PUNCT && sink.textBefore(1) == " ") {
             // "word |" + "." -> "word. |"
             sink.deleteBefore(1)
@@ -325,6 +360,9 @@ class InputLogic(editor: TextSink) {
 
     fun onSpace(now: Long = System.currentTimeMillis()) {
         var sentenceEnded = false
+        tick()
+        endRawWord()
+        count { add(TypingStats.Stat.CHARS, 1) }
         sink.startTyping()
         if (settings.expandShortcuts) {
             val m = shortcutMatch()
@@ -337,6 +375,7 @@ class InputLogic(editor: TextSink) {
         sink.beginBatch()
         val hadWord = composing.isNotEmpty()
         if (composingIsGesture) {
+            settleFlow()
             sink.finishComposing()
             composing.setLength(0)
             composingIsGesture = false
@@ -368,9 +407,11 @@ class InputLogic(editor: TextSink) {
     private var lastSpaceTime = 0L
 
     fun onEnter() {
+        tick()
         sink.startTyping()
         sink.beginBatch()
         if (composingIsGesture) {
+            settleFlow()
             sink.finishComposing(); composing.setLength(0); composingIsGesture = false
         } else {
             finishWord(autoCorrect = true, separator = "")
@@ -379,6 +420,7 @@ class InputLogic(editor: TextSink) {
         autoSpaced = false
         sink.endBatch()
         sink.enter()
+        count { add(TypingStats.Stat.CHARS, 1) }
         lastCommittedWord = null
         updateAutoShift()
         refreshStrip()
@@ -386,6 +428,7 @@ class InputLogic(editor: TextSink) {
     }
 
     fun onBackspace() {
+        tick()
         sink.beginBatch()
         try {
             val corr = lastCorrection
@@ -397,6 +440,8 @@ class InputLogic(editor: TextSink) {
                 if (sink.textBefore(expect.length) == expect) {
                     sink.deleteBefore(expect.length)
                     sink.commit(corr.typed + corr.separator)
+                    if (corr.expansion) uncountExpansion(corr.typed, corr.corrected)
+                    else count { add(TypingStats.Stat.CORRECTIONS_UNDONE, 1) }
                     if (corr.passAt != null) {
                         // the pass judged this sentence: its spans are left alone in this field only
                         for (o in corr.tinyfix) kept += Turkish.lowerTr(o)
@@ -414,6 +459,7 @@ class InputLogic(editor: TextSink) {
             if (composingIsT9) {
                 t9Digits.setLength(t9Digits.length - 1)
                 if (t9Digits.isEmpty()) {
+                    t9Nexts = 0
                     t9Result = null
                     composing.setLength(0)
                     sink.setComposing("")
@@ -426,7 +472,8 @@ class InputLogic(editor: TextSink) {
             }
             if (composing.isNotEmpty()) {
                 if (composingIsGesture) {
-                    // Word Flow: one backspace removes the whole flowed word
+                    // Word Flow: one backspace removes the whole flowed word (it is not counted)
+                    flowPending = null
                     composing.setLength(0)
                     composingIsGesture = false
                     sink.setComposing("")
@@ -435,6 +482,7 @@ class InputLogic(editor: TextSink) {
                     val cp = composing.codePointBefore(composing.length)
                     composing.setLength(composing.length - Character.charCount(cp))
                     if (composing.isEmpty()) {
+                        composingResumed = false
                         sink.setComposing("")
                         sink.finishComposing()
                     } else {
@@ -444,6 +492,7 @@ class InputLogic(editor: TextSink) {
                 return
             }
             sink.backspaceKey()
+            if (rawRun > 0) rawRun--
             resumeComposingAtCursor()
         } finally {
             sink.endBatch()
@@ -467,15 +516,20 @@ class InputLogic(editor: TextSink) {
         sink.setComposing(word)
         composing.setLength(0)
         composing.append(word)
+        composingResumed = true
         lastCommittedWord = previousWordBefore(before.substring(0, start))
     }
 
-    fun onGesture(candidates: List<String>) {
+    /** @param traceUm how far the finger travelled for it, in micrometres ([TypingStats.traceMicrometres]) */
+    fun onGesture(candidates: List<String>, traceUm: Long = 0) {
         if (candidates.isEmpty()) return
+        tick()
+        endRawWord()
         sink.startTyping()
         sink.beginBatch()
         lastCorrection = null
         if (composingIsGesture) {
+            settleFlow()
             sink.finishComposing()
             composing.setLength(0)
             composingIsGesture = false
@@ -494,6 +548,8 @@ class InputLogic(editor: TextSink) {
         composing.append(shaped[0])
         composingIsGesture = true
         gestureAlternatives = shaped
+        flowPending = shaped[0]
+        count { add(TypingStats.Stat.FLOW_DISTANCE_UM, traceUm) }
         autoSpaced = false
         sink.setComposing(shaped[0])
         sink.endBatch()
@@ -505,6 +561,8 @@ class InputLogic(editor: TextSink) {
     /** text from the clipboard (history panel or the chip in the bar): inserted as is, never corrected */
     fun onPaste(text: String) {
         if (text.isEmpty()) return
+        endRawWord()
+        count { add(TypingStats.Stat.PASTES, 1) }
         sink.beginBatch()
         if (composingIsGesture || composing.isNotEmpty() || composingIsT9) finishWord(autoCorrect = false, separator = "")
         // dictated words still composing stay where they are (the paste goes after them)
@@ -525,6 +583,7 @@ class InputLogic(editor: TextSink) {
     /** a letter key (2-9) of the phone keypad */
     fun onT9Key(digit: Char) {
         val engine = t9 ?: return
+        tick()
         sink.startTyping()
         sink.beginBatch()
         lastCorrection = null
@@ -532,6 +591,7 @@ class InputLogic(editor: TextSink) {
         if (!composingIsT9) {
             // a word typed some other way (popup letter, gesture) ends here
             if (composing.isNotEmpty() || composingIsGesture) finishWord(autoCorrect = false, separator = "")
+            t9Nexts = 0
             t9Case = shift
             if (shift == ShiftState.ON) {
                 shift = ShiftState.OFF
@@ -550,6 +610,8 @@ class InputLogic(editor: TextSink) {
     fun onT9Next() {
         val r = t9Result ?: return
         if (!composingIsT9 || r.exact.size < 2) return
+        tick()
+        t9Nexts++
         t9Sel = (t9Sel + 1) % r.exact.size
         composing.setLength(0)
         composing.append(shapeT9(r.exact[t9Sel]))
@@ -565,6 +627,7 @@ class InputLogic(editor: TextSink) {
             val before = sink.textBefore(2)
             val withSpace = before == "$prev "
             if (withSpace || before.endsWith(prev)) {
+                tick()
                 lastPunct = (lastPunct + 1) % marks.size
                 sink.beginBatch()
                 sink.deleteBefore(if (withSpace) 2 else 1)
@@ -617,6 +680,7 @@ class InputLogic(editor: TextSink) {
     }
 
     fun onPick(item: StripItem) {
+        tick()
         if (item.expansion) {
             shortcutMatch()?.let { expand(it, if (field.spaceAfterPick) " " else "", undoable = false) }
             return
@@ -628,12 +692,15 @@ class InputLogic(editor: TextSink) {
             // swap the flowed word for an alternative, keep it "live"
             composing.setLength(0)
             composing.append(word)
+            flowPending = word
             sink.setComposing(word)
             sink.endBatch()
             refreshStrip(keepGesture = true)
             return
         }
         val typed = composing.toString()
+        val wasT9 = composingIsT9
+        val t9Presses = t9Digits.length + t9Nexts
         if (composingIsT9) rememberT9Choice(word)
         else if (typed.isNotEmpty() && lastResult?.typed == typed && lastResult?.autoCorrection != null &&
             dictLower(word) == dictLower(typed)
@@ -654,6 +721,19 @@ class InputLogic(editor: TextSink) {
         t9Digits.setLength(0)
         t9Result = null
         sink.endBatch()
+        when {
+            word.isEmpty() -> {}
+            wasT9 -> countT9(word, t9Presses)
+            composingResumed -> {}
+            typed.isNotEmpty() && dictLower(word) == dictLower(typed) -> countTapped(word)
+            // the pick's tap stands for the space it inserts (without that space it is one key more)
+            else -> count {
+                add(TypingStats.Stat.WORDS_SUGGESTED, 1)
+                add(TypingStats.Stat.SAVED_SUGGESTION, maxOf(0, word.length - typed.length - if (field.spaceAfterPick) 0 else 1).toLong())
+                add(TypingStats.Stat.CHARS, word.length.toLong())
+            }
+        }
+        composingResumed = false
         val lower = dictLower(word)
         if (item.literal && typed.isNotEmpty()) learn(lower)
         recorder?.recordWord(lower, lastCommittedWord)
@@ -666,8 +746,10 @@ class InputLogic(editor: TextSink) {
     // ---------------------------------------------------------------- helpers
 
     private fun finishWord(autoCorrect: Boolean, separator: String) {
+        endRawWord()
         if (composingIsGesture) {
             // a flowed word is final as shown
+            settleFlow()
             sink.finishComposing()
             composing.setLength(0)
             composingIsGesture = false
@@ -680,6 +762,7 @@ class InputLogic(editor: TextSink) {
         val typed = composing.toString()
         var final = typed
         val wasT9 = composingIsT9
+        val t9Presses = t9Digits.length + t9Nexts
         if (wasT9) rememberT9Choice(typed)
         t9Digits.setLength(0)
         t9Result = null
@@ -733,6 +816,9 @@ class InputLogic(editor: TextSink) {
         }
         composing.setLength(0)
         composingIsGesture = false
+        if (wasT9) countT9(final, t9Presses) else if (!composingResumed) countTapped(final)
+        if (lastCorrection != null) count { add(TypingStats.Stat.AUTOCORRECTIONS, 1) }
+        composingResumed = false
         val lower = dictLower(final)
         if (lower.any { it.isLetter() }) {
             val h = recorder
@@ -890,6 +976,13 @@ class InputLogic(editor: TextSink) {
         if (token.length > composed) sink.deleteBefore(token.length - composed)
         sink.commit(phrase + separator)
         sink.endBatch()
+        composingResumed = false
+        count {
+            add(TypingStats.Stat.SHORTCUTS, 1)
+            add(TypingStats.Stat.WORDS_SHORTCUT, TypingStats.wordCount(phrase).toLong())
+            add(TypingStats.Stat.SAVED_SHORTCUT, maxOf(0, phrase.length - token.length).toLong())
+            add(TypingStats.Stat.CHARS, phrase.length.toLong())
+        }
         lastResult = null
         lastCorrection = if (undoable) Correction(token, phrase, separator, expansion = true) else null
         // the sentence pass leaves a shortcut's phrase as it is
@@ -900,6 +993,88 @@ class InputLogic(editor: TextSink) {
         updateAutoShift()
         refreshStrip()
     }
+
+    // ---------------------------------------------------------------- typing statistics
+
+    /** the stats to count into: none in incognito (and password) fields, like everything else recorded */
+    private val counter: TypingStats? get() = if (this.field.incognito) null else stats
+
+    /** counts into the stats (when counting is on here) and reports the milestones that reached */
+    private inline fun count(block: TypingStats.() -> Unit) {
+        val s = counter ?: return
+        s.block()
+        val reached = s.checkMilestones()
+        if (reached.isNotEmpty()) listener?.onMilestones(reached)
+    }
+
+    /** a key press, pick or gesture: for the active typing time */
+    private fun tick() { counter?.activity(clock()) }
+
+    private fun countTapped(word: String) {
+        if (word.none { it.isLetter() }) return
+        count {
+            add(TypingStats.Stat.WORDS_TAPPED, 1)
+            add(TypingStats.Stat.CHARS, word.length.toLong())
+        }
+    }
+
+    /** a T9 word was finished after [presses] key presses (digits and "next") */
+    private fun countT9(word: String, presses: Int) {
+        t9Nexts = 0
+        if (word.none { it.isLetter() }) return
+        val multiTap = t9?.multiTapPresses(dictLower(word)) ?: word.length
+        count {
+            add(TypingStats.Stat.WORDS_T9, 1)
+            add(TypingStats.Stat.SAVED_T9, maxOf(0, multiTap - presses).toLong())
+            add(TypingStats.Stat.CHARS, word.length.toLong())
+        }
+    }
+
+    /** the flowed word stays in the text: it counts now, once */
+    private fun settleFlow() {
+        val w = flowPending ?: return
+        flowPending = null
+        count {
+            add(TypingStats.Stat.WORDS_FLOW, 1)
+            add(TypingStats.Stat.SAVED_FLOW, maxOf(0, w.length - 1).toLong())
+            add(TypingStats.Stat.CHARS, w.length.toLong())
+        }
+    }
+
+    /** a word typed letter by letter where nothing composes (no suggestions) ended */
+    private fun endRawWord() {
+        if (rawRun == 0) return
+        val n = rawRun
+        val letters = rawHasLetter
+        rawRun = 0
+        rawHasLetter = false
+        if (letters) count {
+            add(TypingStats.Stat.WORDS_TAPPED, 1)
+            add(TypingStats.Stat.CHARS, n.toLong())
+        }
+    }
+
+    /** backspace took back a shortcut's expansion: it doesn't count */
+    private fun uncountExpansion(trigger: String, phrase: String) {
+        val s = counter ?: return
+        s.add(TypingStats.Stat.SHORTCUTS, -1)
+        s.add(TypingStats.Stat.WORDS_SHORTCUT, -TypingStats.wordCount(phrase).toLong())
+        s.add(TypingStats.Stat.SAVED_SHORTCUT, -maxOf(0, phrase.length - trigger.length).toLong())
+        s.add(TypingStats.Stat.CHARS, -phrase.length.toLong())
+    }
+
+    /** an emoji from the emoji panel */
+    fun onEmoji(e: String) {
+        count { add(TypingStats.Stat.EMOJI, 1) }
+        emojiInput = true
+        try { onText(e) } finally { emojiInput = false }
+    }
+
+    /** the editor pasted by itself (the editing panel's paste): counted like a clip pasted from the keyboard */
+    fun notePaste() = count { add(TypingStats.Stat.PASTES, 1) }
+
+    /** the voice panel listened for [ms] milliseconds */
+    fun onVoiceListened(ms: Long) = count { add(TypingStats.Stat.VOICE_MS, ms) }
 
     // ---------------------------------------------------------------- Turkish: tinyfix
 
@@ -997,6 +1172,7 @@ class InputLogic(editor: TextSink) {
 
     /** dictated [text] was committed at the cursor: like a cursor move, but the text counts as typed (the sentence pass checks it) */
     fun onDictated(text: String) {
+        count { add(TypingStats.Stat.WORDS_VOICE, TypingStats.wordCount(text).toLong()) }
         val typed = sink.typed
         onCursorMovedExternally()
         sink.typed = maxOf(typed, 0) + text.length
@@ -1084,6 +1260,7 @@ class InputLogic(editor: TextSink) {
         val replaced = sink.replaceBefore(oldTail, newTail)
         sink.endBatch()
         if (!replaced) return
+        count { add(TypingStats.Stat.SENTENCE_FIXES, p.fixes.size.toLong()) }
         // with words typed since, backspace keeps undoing the last of them
         if (since.isEmpty()) lastCorrection = Correction(oldTail, newTail, "", tinyfix = p.fixes.map { it.original }, passAt = clock())
         lastSentenceWindow = fixed + since

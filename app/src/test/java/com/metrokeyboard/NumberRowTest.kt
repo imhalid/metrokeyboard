@@ -46,13 +46,6 @@ class NumberRowTest {
         assertEquals(plain.keyDistance('q', 'a'), g.keyDistance('q', 'a'), 0.001f)
     }
 
-    @Test fun cursorNubLettersStillPresent() {
-        for (lang in listOf("en", "tr")) {
-            val g = Fixtures.geometry(lang, numberRow = true)
-            assertTrue(g.layout.nubBetween.all { g.keyFor(it)?.def?.isLetter == true })
-        }
-    }
-
     @Test fun onlyLetterLayoutsGetIt() {
         // default off, and other layouts have no such option
         assertEquals(4, Layouts.qwertyEnglish(bottom).rows.size)

@@ -141,14 +141,6 @@ class SplitKeyboardTest {
         }
     }
 
-    @Test fun cursorNubStaysWithItsLettersOnTheLeft() {
-        for (lang in listOf("en", "tr")) for (numberRow in listOf(false, true)) {
-            val g = Fixtures.landscape(lang, numberRow)
-            val sides = g.layout.nubBetween.map { g.keyFor(it)!!.side }.toSet()
-            assertEquals(setOf(0), sides)
-        }
-    }
-
     @Test fun popupBoundsFollowTheHalf() {
         val g = Fixtures.landscape("en")
         val t = g.keyFor('t')!!

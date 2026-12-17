@@ -48,8 +48,6 @@ data class LayoutDef(
     /** total width in key units; non-stretched rows are centred inside it */
     val columns: Float,
     val isAlphabetic: Boolean = false,
-    /** letters whose shared corner/edge holds the cursor control nub */
-    val nubBetween: String = "",
     /** may be split into two halves in landscape (letters and symbol pages, see [Split]) */
     val splittable: Boolean = false,
     /** fraction of the width left empty between the two halves; 0 = one block */
@@ -193,7 +191,6 @@ object Layouts {
         columns = 10f,
         isAlphabetic = true,
         splittable = true,
-        nubBetween = "gv",
         rows = numbered(numberRow, listOf(
             RowDef(letters("q w e r t y u i o p", "en")),
             RowDef(letters("a s d f g h j k l", "en")),
@@ -208,7 +205,6 @@ object Layouts {
         columns = 12f,
         isAlphabetic = true,
         splittable = true,
-        nubBetween = "ghvb",
         rows = numbered(numberRow, listOf(
             RowDef(letters("q w e r t y u ı o p ğ ü", "tr")),
             RowDef(letters("a s d f g h j k l ş i", "tr")),

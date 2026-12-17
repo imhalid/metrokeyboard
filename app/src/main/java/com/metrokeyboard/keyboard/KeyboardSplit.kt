@@ -14,9 +14,7 @@ import kotlin.math.abs
  *  - Word Flow decodes on the real key centres, so a trace may cross the gap (one finger flowing
  *    over the middle works; lifting one thumb and going on with the other is two traces);
  *  - autocorrect's key distances are measured as if there were no gap ([KeyboardGeometry.keyDistance]),
- *    so its typo model is the same in both orientations;
- *  - the cursor nub stays between its letters (g/v, Turkish g h v b), which all fall in the left
- *    half, near its inner edge, under the left thumb.
+ *    so its typo model is the same in both orientations.
  *
  * T9 and the number / phone / date pads stay one block across the full width: their few big keys
  * already sit under both thumbs, and a split 3x4 grid would only cut the digits apart. The emoji,

@@ -38,7 +38,6 @@ class KeyboardView(context: Context) : View(context) {
         fun onKey(key: KeyDef)
         fun onPopupText(text: String)
         fun onGesture(xs: FloatArray, ys: FloatArray, count: Int)
-        fun onCursorDrag(dx: Int, dy: Int)
         fun onSpaceSwipe(direction: Int)
         fun onSpaceLongPress()
         fun onKeyDownFeedback(key: KeyDef)
@@ -60,8 +59,6 @@ class KeyboardView(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
     var gestureEnabled = true
     var previewEnabled = true
-    var cursorNub = false
-        set(v) { if (field != v) { field = v; invalidate() } }
     /** incognito field: a small InPrivate mark on the space bar */
     var incognito = false
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -114,12 +111,7 @@ class KeyboardView(context: Context) : View(context) {
         var gesture = false
         var consumed = false       // already handled (rolled over by a second finger, popup, repeat ...)
         var repeating = false
-        var cursorMode = false
-        /** went down on the nub: becomes cursor control if it drags, a plain key tap if it doesn't */
-        var onNub = false
         var spaceSwipeDone = false
-        var lastCursorX = 0f
-        var lastCursorY = 0f
         val xs = FloatArray(MAX_POINTS)
         val ys = FloatArray(MAX_POINTS)
         val ts = LongArray(MAX_POINTS)
@@ -175,7 +167,6 @@ class KeyboardView(context: Context) : View(context) {
         canvas.save()
         canvas.translate(padX, padTop)
         for (k in g.keys) drawKey(canvas, k, t)
-        if (cursorNub) drawNub(canvas, g, t)
         canvas.restore()
     }
 
@@ -344,30 +335,6 @@ class KeyboardView(context: Context) : View(context) {
         c.drawLine(cx - s * 0.18f, cy + s * 0.6f, cx + s * 0.18f, cy + s * 0.6f, p)
     }
 
-    /**
-     * Windows 10 Mobile's cursor control: a small ring in the middle of the letters, on the line
-     * between the 2nd and 3rd letter rows (Turkish: where g h v b meet; English: between g and v).
-     */
-    private fun nubCenter(g: KeyboardGeometry): Pair<Float, Float>? {
-        val keys = (layoutDef?.nubBetween ?: "").mapNotNull { g.keyFor(it) }
-        if (keys.isEmpty()) return null
-        val x = keys.sumOf { it.centerX.toDouble() }.toFloat() / keys.size
-        val upper = keys.minOf { it.row }
-        val top = keys.filter { it.row == upper }.maxOf { it.bottom }
-        val bottom = keys.filter { it.row != upper }.minOfOrNull { it.top } ?: (top + gapY)
-        return x to (top + bottom) / 2f
-    }
-
-    private fun drawNub(c: Canvas, g: KeyboardGeometry, t: MetroTheme) {
-        val (x, y) = nubCenter(g) ?: return
-        keyPaint.color = t.background
-        c.drawCircle(x, y, 11f * dp, keyPaint)
-        keyPaint.color = t.functionKey
-        c.drawCircle(x, y, 9f * dp, keyPaint)
-        keyPaint.color = t.accent
-        c.drawCircle(x, y, 3.5f * dp, keyPaint)
-    }
-
     /** Drawn by the overlay, in this view's coordinate space. */
     fun drawOverlay(c: Canvas) {
         val t = theme
@@ -385,6 +352,10 @@ class KeyboardView(context: Context) : View(context) {
         var left = k.centerX - w / 2f
         left = left.coerceIn(-padX, (geometry?.width ?: width.toFloat()) + padX - w)
         val bottom = k.top - gapY
+        // a hairline frame around the accent tile, like the long-press popup's
+        rect.set(left - dp, bottom - h - dp, left + w + dp, bottom + dp)
+        keyPaint.color = t.popupBorder
+        c.drawRect(rect, keyPaint)
         rect.set(left, bottom - h, left + w, bottom)
         keyPaint.color = t.accent
         c.drawRect(rect, keyPaint)
@@ -446,16 +417,13 @@ class KeyboardView(context: Context) : View(context) {
                 // rolling: a new finger finishes the keys still held by other fingers
                 for (i in 0 until pointers.size()) {
                     val p = pointers.valueAt(i)
-                    if (!p.gesture && !p.consumed && popup?.pointerId != p.id && !p.cursorMode) {
+                    if (!p.gesture && !p.consumed && popup?.pointerId != p.id) {
                         release(p, fire = true)
                     }
                 }
                 if (trail != null && pointers.size() > 0) return true
                 val k = g.keyAt(x, y) ?: return true
                 val p = Pointer(id, k, x, y, ev.eventTime)
-                if (cursorNub && pointers.size() == 0) {
-                    nubCenter(g)?.let { (nx, ny) -> p.onNub = hypot(nx - x, ny - y) < NUB_HIT_DP * dp }
-                }
                 addPoint(p, x, y, ev.eventTime)
                 pointers.put(id, p)
                 press(k)
@@ -491,29 +459,6 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun onMove(p: Pointer, x: Float, y: Float, t: Long, g: KeyboardGeometry) {
-        if (p.onNub && !p.cursorMode && !p.consumed && hypot(x - p.downX, y - p.downY) > NUB_SLOP_DP * dp) {
-            // dragging the nub moves the cursor instead of typing the key under it
-            p.cursorMode = true
-            p.consumed = true
-            p.lastCursorX = x
-            p.lastCursorY = y
-            cancelKeyLongPress()
-            hidePreview()
-            unpress(p.current)
-            return
-        }
-        if (p.cursorMode) {
-            val stepX = 11f * dp
-            val stepY = g.rowHeight * 0.6f
-            val dx = ((x - p.lastCursorX) / stepX).toInt()
-            val dy = ((y - p.lastCursorY) / stepY).toInt()
-            if (dx != 0 || dy != 0) {
-                actions?.onCursorDrag(dx, dy)
-                if (dx != 0) p.lastCursorX += dx * stepX
-                if (dy != 0) p.lastCursorY += dy * stepY
-            }
-            return
-        }
         val pop = popup
         if (pop != null && pop.pointerId == p.id) {
             updatePopupSelection(pop, x, y)
@@ -732,9 +677,6 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     companion object {
-        /** touch radius of the cursor nub and how far it must drag to take over from the key */
-        const val NUB_HIT_DP = 14f
-        const val NUB_SLOP_DP = 8f
         const val MAX_POINTS = 1024
         const val GESTURE_START = 0.6f
         const val LONG_PRESS_MS = 380L

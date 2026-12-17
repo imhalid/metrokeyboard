@@ -169,11 +169,13 @@ class SettingsActivity : Activity() {
             prefs.edit().putBoolean(Prefs.CLIPBOARD, it).apply()
             if (!it) ClipStore.disable(this)
         }
+        toggle("keep typing statistics", prefs.getBoolean(Prefs.STATS, true)) { prefs.edit().putBoolean(Prefs.STATS, it).apply() }
         toggle("show key preview", prefs.getBoolean(Prefs.PREVIEW, true)) { prefs.edit().putBoolean(Prefs.PREVIEW, it).apply() }
         toggle("vibrate on key press", prefs.getBoolean(Prefs.VIBRATE, true)) { prefs.edit().putBoolean(Prefs.VIBRATE, it).apply() }
         toggle("play key sounds", prefs.getBoolean(Prefs.SOUND, false)) { prefs.edit().putBoolean(Prefs.SOUND, it).apply() }
         button("personal dictionary") { startActivity(Intent(this, DictionaryActivity::class.java)) }
         button("text shortcuts") { startActivity(Intent(this, ShortcutsActivity::class.java)) }
+        button("typing statistics") { startActivity(Intent(this, StatsActivity::class.java)) }
         button("reset suggestions (forget learned words)") {
             Engines.clearHistory(this)
             android.widget.Toast.makeText(this, "learned words removed", android.widget.Toast.LENGTH_SHORT).show()

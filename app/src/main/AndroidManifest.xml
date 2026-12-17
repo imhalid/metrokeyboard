@@ -43,6 +43,11 @@
             android:label="text shortcuts"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".ui.StatsActivity"
+            android:exported="false"
+            android:label="typing statistics" />
+
         <service
             android:name=".ime.MetroIME"
             android:exported="true"

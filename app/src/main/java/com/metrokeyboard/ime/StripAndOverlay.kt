@@ -102,6 +102,72 @@ class SuggestionStripView(context: Context) : HorizontalScrollView(context) {
     }
 }
 
+/**
+ * A milestone reached while typing: a flat accent band over the suggestion bar, white text
+ * ("milestone · wordsmith" and what it was), gone after [SHOW_MS]. Any touch on it dismisses it
+ * at once, so it never keeps the suggestions from the user for longer than one tap.
+ */
+@SuppressLint("ViewConstructor")
+class MilestoneBanner(context: Context) : LinearLayout(context) {
+    private val dp = resources.displayMetrics.density
+    private val title = TextView(context)
+    private val detail = TextView(context)
+    var theme: MetroTheme? = null
+        set(v) { field = v; v?.let { setBackgroundColor(it.accent) } }
+    private val hideLater = Runnable { hide() }
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = GONE
+        setPadding((14 * dp).toInt(), 0, (14 * dp).toInt(), 0)
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        for (t in listOf(title, detail)) t.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(0xFFFFFFFF.toInt())
+            isSingleLine = true
+            includeFontPadding = false
+        }
+        detail.ellipsize = android.text.TextUtils.TruncateAt.END
+        detail.setPadding((10 * dp).toInt(), 0, 0, 0)
+        addView(title, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(detail, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec((SuggestionStripView.HEIGHT_DP * dp).toInt(), MeasureSpec.EXACTLY))
+    }
+
+    /** shows [m]; [more] other milestones reached at the same moment are mentioned as "+n" */
+    fun show(m: com.metrokeyboard.engine.Milestone, more: Int = 0) {
+        title.typeface = Fonts.semibold(context)
+        detail.typeface = Fonts.semilight(context)
+        title.text = "milestone · ${m.title}"
+        detail.text = m.description + if (more > 0) "  (+$more)" else ""
+        contentDescription = "milestone reached: ${m.title}, ${m.description}"
+        visibility = VISIBLE
+        removeCallbacks(hideLater)
+        postDelayed(hideLater, SHOW_MS)
+    }
+
+    fun hide() {
+        removeCallbacks(hideLater)
+        visibility = GONE
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent) = true
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) hide()
+        return true
+    }
+
+    companion object {
+        const val SHOW_MS = 3_500L
+    }
+}
+
 /** Transparent layer above the strip and keys that draws key previews, accent popups and the Word Flow ink. */
 @SuppressLint("ViewConstructor")
 class OverlayView(context: Context, private val keyboard: KeyboardView) : View(context) {
@@ -150,6 +216,8 @@ class StripToolbar(context: Context) : LinearLayout(context) {
     var onClipPick: ((String) -> Unit)? = null
     private val dp = resources.displayMetrics.density
     private val buttons = LinearLayout(context).apply { orientation = HORIZONTAL }
+    /** buttons pinned to the right end of the bar */
+    private val endButtons = LinearLayout(context).apply { orientation = HORIZONTAL }
     private val chip = TextView(context)
     private val privateLabel = TextView(context)
     private var clipText: String? = null
@@ -190,6 +258,7 @@ class StripToolbar(context: Context) : LinearLayout(context) {
             visibility = GONE
         }
         addView(privateLabel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(endButtons, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -203,6 +272,16 @@ class StripToolbar(context: Context) : LinearLayout(context) {
         b.setOnClickListener { onClick() }
         b.theme = theme
         buttons.addView(b, LayoutParams((SuggestionStripView.HEIGHT_DP * dp).toInt(), LayoutParams.MATCH_PARENT))
+        return b
+    }
+
+    /** like [addButton], but at the right end of the bar */
+    fun addEndButton(description: String, icon: Icon, onClick: () -> Unit): ToolButton {
+        val b = ToolButton(context, icon)
+        b.contentDescription = description
+        b.setOnClickListener { onClick() }
+        b.theme = theme
+        endButtons.addView(b, LayoutParams((SuggestionStripView.HEIGHT_DP * dp).toInt(), LayoutParams.MATCH_PARENT))
         return b
     }
 
@@ -222,8 +301,10 @@ class StripToolbar(context: Context) : LinearLayout(context) {
         chip.setTextColor(t.text)
         chip.setBackgroundColor(t.letterKey)
         privateLabel.typeface = Fonts.semibold(context)
+        StripIcons.labelFont = Fonts.semibold(context)
         privateLabel.setTextColor(t.subText)
         for (i in 0 until buttons.childCount) (buttons.getChildAt(i) as? ToolButton)?.theme = t
+        for (i in 0 until endButtons.childCount) (endButtons.getChildAt(i) as? ToolButton)?.theme = t
     }
 
     private fun pressFeedback(v: TextView, e: MotionEvent, idle: Int) {
@@ -235,7 +316,9 @@ class StripToolbar(context: Context) : LinearLayout(context) {
     }
 
     @SuppressLint("ViewConstructor")
-    class ToolButton(context: Context, private val icon: Icon) : View(context) {
+    class ToolButton(context: Context, icon: Icon) : View(context) {
+        var icon: Icon = icon
+            set(v) { if (field !== v) { field = v; invalidate() } }
         private val dp = resources.displayMetrics.density
         private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             style = android.graphics.Paint.Style.STROKE
@@ -275,6 +358,25 @@ class StripToolbar(context: Context) : LinearLayout(context) {
 
 /** Line icons for the bar, drawn like the keyboard's own glyphs (no image assets). */
 object StripIcons {
+    /** a short text label drawn in the icon's colour, for buttons that name what they switch to */
+    fun label(text: String) = StripToolbar.Icon { c, cx, cy, s, p ->
+        val tp = android.graphics.Paint(p).apply {
+            style = android.graphics.Paint.Style.FILL
+            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = s * 1.45f
+            typeface = labelFont
+        }
+        val fm = tp.fontMetrics
+        c.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2f, tp)
+    }
+
+    /** set once by the toolbar's owner (Selawik semibold); null falls back to the default face */
+    var labelFont: android.graphics.Typeface? = null
+
+    /** letter keys: "t9" switches to the phone keypad, "qwe" back to the full keyboard */
+    val toT9 = label("t9")
+    val toQwerty = label("qwe")
+
     /** a clipboard: the board with its clip on top and two lines of text */
     val clipboard = StripToolbar.Icon { c, cx, cy, s, p ->
         val w = s * 0.75f

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Auto Backup up to Android 11. The clipboard history is not backed up (clips may hold anything
-     copied in other apps); the personal dictionary, shortcuts and settings are. The voice packs are
+     copied in other apps); the personal dictionary, shortcuts, settings and typing statistics (typing_stats.txt: counts and
+     dates only, no text) are. The voice packs are
      downloaded again (they are bigger than a backup may be). Keep in step with data_extraction_rules.xml. -->
 <full-backup-content>
     <exclude domain="file" path="clipboard.txt" />

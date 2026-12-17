@@ -29,6 +29,7 @@ object Prefs {
     const val TINYFIX = "tinyfix"                     // Turkish spelling rules (tinyfix-tr), default on
     const val TINYFIX_CONTEXT = "tinyfix_context"     // whole sentences with tinyfix's context model, default on
     const val TINYFIX_SENTENCE = "tinyfix_sentence"   // tinyfix's sentence rules: names, abbreviations, default on
+    const val STATS = "typing_stats"                  // keep typing statistics (counts only), default on
 
     fun languages(p: SharedPreferences): List<String> {
         val raw = p.getString(LANGUAGES, null)
