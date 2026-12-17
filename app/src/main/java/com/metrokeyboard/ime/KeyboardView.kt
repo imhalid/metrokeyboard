@@ -3,9 +3,12 @@ package com.metrokeyboard.ime
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -51,7 +54,7 @@ class KeyboardView(context: Context) : View(context) {
     private val handler = Handler(Looper.getMainLooper())
 
     var theme: MetroTheme = MetroTheme.create(true, 0xFF0050EF.toInt())
-        set(v) { if (field != v) { field = v; invalidateAll() } }
+        set(v) { if (field != v) { field = v; resetLights(); invalidateAll() } }
     var locale: Locale = Locale.US
     var shift: ShiftState = ShiftState.OFF
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -101,6 +104,8 @@ class KeyboardView(context: Context) : View(context) {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    private val glowPaint = Paint()
+    private val rimPaint = Paint().apply { style = Paint.Style.STROKE }
     private val rect = RectF()
     private val path = Path()
 
@@ -150,6 +155,7 @@ class KeyboardView(context: Context) : View(context) {
         val gh = l.rows.size * rowHeightDp * dp
         val g = KeyboardGeometry(l, gw, gh, gapX, gapY)
         geometry = g
+        resetLights()
         onGeometry?.invoke(g)
     }
 
@@ -166,23 +172,194 @@ class KeyboardView(context: Context) : View(context) {
         val g = geometry ?: return
         canvas.save()
         canvas.translate(padX, padTop)
+        // faces first, then the light that falls on them, then labels and icons on top
+        for (k in g.keys) drawFace(canvas, k, t)
+        val statics = staticLights ?: buildStaticLights(g, t).also { staticLights = it }
+        for (ls in statics) drawLight(canvas, ls, 1f)
+        if (drawFades(canvas, g, t)) postInvalidateOnAnimation()
         for (k in g.keys) drawKey(canvas, k, t)
         canvas.restore()
     }
 
-    private fun keyFace(k: PlacedKey, t: MetroTheme): Int = when {
-        k in pressed -> t.accent
-        k.def.type == KeyType.SHIFT && shift != ShiftState.OFF -> t.accent
-        k.def.isFunctional -> t.functionKey
-        else -> t.letterKey
+    // ------------------------------------------------------------------ colour keys and their light
+
+    /**
+     * The keys with a colour of their own, by what they do: enter is the accent (the field's action),
+     * backspace red. null: an ordinary key.
+     */
+    private fun keyColor(d: KeyDef, t: MetroTheme): Int? = when (d.type) {
+        KeyType.ENTER -> t.accent
+        KeyType.BACKSPACE -> COLOR_DELETE
+        else -> null
+    }
+
+    private fun isColorKey(d: KeyDef) = keyColor(d, theme) != null
+
+    /** a coloured face: white label, no light falls on it */
+    private fun isLit(k: PlacedKey) =
+        k in pressed || isColorKey(k.def) || (k.def.type == KeyType.SHIFT && shift != ShiftState.OFF)
+
+    /** lit for now only (held down, shift on): its light fades in and out */
+    private fun isLitForNow(k: PlacedKey) = !isColorKey(k.def) && isLit(k)
+
+    /**
+     * The light one key throws on the keys around it. The brightness falls off with the distance from
+     * the source's rectangle, not from a point: the plane around the source is cut into four edge bands
+     * (linear gradients) and four corners (radial gradients), so a key beside any part of the source's
+     * edge is lit as much as one facing its middle. Each region has a soft wash and a brighter rim shader.
+     */
+    private class LightSource {
+        val regions = Array(8) { RectF() }
+        val fills = arrayOfNulls<Shader>(8)
+        val rims = arrayOfNulls<Shader>(8)
+        val receivers = ArrayList<PlacedKey>()
+    }
+
+    /** lights of the colour keys; rebuilt when the geometry or theme changes */
+    private var staticLights: List<LightSource>? = null
+    /** lights of the keys lit for now, built when first needed */
+    private val transientLights = HashMap<PlacedKey, LightSource>()
+
+    private class Fade { var level = 0f; var target = 0f; var lastT = 0L }
+    private val fades = HashMap<PlacedKey, Fade>()
+
+    private fun resetLights() {
+        staticLights = null
+        transientLights.clear()
+        fades.clear()
+    }
+
+    private fun buildStaticLights(g: KeyboardGeometry, t: MetroTheme): List<LightSource> =
+        g.keys.mapNotNull { k -> keyColor(k.def, t)?.let { buildLight(k, it, g, t) } }
+
+    private fun buildLight(src: PlacedKey, color: Int, g: KeyboardGeometry, t: MetroTheme): LightSource {
+        val ls = LightSource()
+        val reach = GLOW_REACH * src.height
+        val rimReach = reach * 0.85f
+        val l = src.left; val tp = src.top; val r = src.right; val b = src.bottom
+        val fillA = if (t.dark) 0x58 else 0x3C
+        val rimA = if (t.dark) 0xE6 else 0xB4
+        val fillC = intArrayOf(withAlpha(color, fillA), withAlpha(color, fillA / 3), withAlpha(color, 0))
+        val fillP = floatArrayOf(0f, 0.4f, 1f)
+        val rimC = intArrayOf(withAlpha(color, rimA), withAlpha(color, rimA / 3), withAlpha(color, 0))
+        val rimP = floatArrayOf(0f, 0.5f, 1f)
+        val clamp = Shader.TileMode.CLAMP
+        // (region, gradient origin, outward direction) for the 4 bands; the corners are radial
+        fun band(i: Int, region: RectF, x0: Float, y0: Float, ux: Float, uy: Float) {
+            ls.regions[i].set(region)
+            ls.fills[i] = LinearGradient(x0, y0, x0 + ux * reach, y0 + uy * reach, fillC, fillP, clamp)
+            ls.rims[i] = LinearGradient(x0, y0, x0 + ux * rimReach, y0 + uy * rimReach, rimC, rimP, clamp)
+        }
+        fun corner(i: Int, region: RectF, cx: Float, cy: Float) {
+            ls.regions[i].set(region)
+            ls.fills[i] = RadialGradient(cx, cy, reach, fillC, fillP, clamp)
+            ls.rims[i] = RadialGradient(cx, cy, rimReach, rimC, rimP, clamp)
+        }
+        band(0, RectF(l, tp - reach, r, tp), l, tp, 0f, -1f)
+        band(1, RectF(l, b, r, b + reach), l, b, 0f, 1f)
+        band(2, RectF(l - reach, tp, l, b), l, tp, -1f, 0f)
+        band(3, RectF(r, tp, r + reach, b), r, tp, 1f, 0f)
+        corner(4, RectF(l - reach, tp - reach, l, tp), l, tp)
+        corner(5, RectF(r, tp - reach, r + reach, tp), r, tp)
+        corner(6, RectF(l - reach, b, l, b + reach), l, b)
+        corner(7, RectF(r, b, r + reach, b + reach), r, b)
+        val area = RectF(l - reach, tp - reach, r + reach, b + reach)
+        for (k in g.keys) {
+            if (k === src || isColorKey(k.def)) continue
+            if (RectF.intersects(area, RectF(k.left, k.top, k.right, k.bottom))) ls.receivers += k
+        }
+        return ls
+    }
+
+    private val keyRect = RectF()
+    private val partRect = RectF()
+    private val rimRects = Array(4) { RectF() }
+
+    private fun drawLight(c: Canvas, ls: LightSource, level: Float) {
+        val a = (255 * level).toInt().coerceIn(0, 255)
+        if (a == 0) return
+        val rw = 1.25f * dp
+        for (k in ls.receivers) {
+            if (isLit(k)) continue
+            keyRect.set(k.left, k.top, k.right, k.bottom)
+            rimRects[0].set(k.left, k.top, k.right, k.top + rw)
+            rimRects[1].set(k.left, k.bottom - rw, k.right, k.bottom)
+            rimRects[2].set(k.left, k.top + rw, k.left + rw, k.bottom - rw)
+            rimRects[3].set(k.right - rw, k.top + rw, k.right, k.bottom - rw)
+            for (i in 0 until 8) {
+                val region = ls.regions[i]
+                if (!partRect.setIntersect(region, keyRect)) continue
+                glowPaint.shader = ls.fills[i]
+                glowPaint.alpha = a
+                c.drawRect(partRect, glowPaint)
+                rimPaint.shader = ls.rims[i]
+                rimPaint.alpha = a
+                for (rr in rimRects) if (partRect.setIntersect(region, rr)) c.drawRect(partRect, rimPaint)
+            }
+        }
+    }
+
+    /**
+     * Light of the keys lit for now, faded in when they light up and out when they go dark.
+     * Returns whether a fade is still running (another frame is needed).
+     */
+    private fun drawFades(c: Canvas, g: KeyboardGeometry, t: MetroTheme): Boolean {
+        val now = SystemClock.uptimeMillis()
+        for (k in pressed) if (isLitForNow(k)) fades.getOrPut(k) { Fade().also { it.lastT = now } }
+        if (shift != ShiftState.OFF) for (k in g.keys) {
+            if (k.def.type == KeyType.SHIFT) fades.getOrPut(k) { Fade().also { it.lastT = now } }
+        }
+        var running = false
+        val iter = fades.entries.iterator()
+        while (iter.hasNext()) {
+            val (k, f) = iter.next()
+            val target = if (isLitForNow(k)) 1f else 0f
+            if (target != f.target) { f.target = target; f.lastT = now }
+            val dt = (now - f.lastT).toFloat()
+            f.lastT = now
+            f.level = if (f.level < target) min(target, f.level + dt / FADE_IN_MS)
+                      else max(target, f.level - dt / FADE_OUT_MS)
+            if (f.level <= 0f && target == 0f) { iter.remove(); continue }
+            if (f.level != target) running = true
+            val ls = transientLights.getOrPut(k) { buildLight(k, t.accent, g, t) }
+            // ease in-out, so the light neither snaps on nor cuts off
+            val e = f.level * f.level * (3f - 2f * f.level)
+            drawLight(c, ls, e)
+        }
+        return running
+    }
+
+    private fun withAlpha(color: Int, a: Int) = (color and 0x00FFFFFF) or (a.coerceIn(0, 255) shl 24)
+
+    /** a held colour key goes a shade lighter (dark theme) or darker (light theme) */
+    private fun pressedShade(color: Int, t: MetroTheme): Int =
+        mix(color, if (t.dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(), 0.22f)
+
+    /** [color] moved the fraction [f] of the way to [to], opaque */
+    private fun mix(color: Int, to: Int, f: Float): Int {
+        fun ch(shift: Int) = (((color shr shift) and 0xFF) * (1 - f) + ((to shr shift) and 0xFF) * f).toInt()
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
+    private fun keyFace(k: PlacedKey, t: MetroTheme): Int {
+        val own = keyColor(k.def, t)
+        return when {
+            own != null -> if (k in pressed) pressedShade(own, t) else own
+            k in pressed -> t.accent
+            k.def.type == KeyType.SHIFT && shift != ShiftState.OFF -> t.accent
+            k.def.isFunctional -> t.functionKey
+            else -> t.letterKey
+        }
+    }
+
+    private fun drawFace(c: Canvas, k: PlacedKey, t: MetroTheme) {
+        keyPaint.color = keyFace(k, t)
+        rect.set(k.left, k.top, k.right, k.bottom)
+        c.drawRect(rect, keyPaint)
     }
 
     private fun drawKey(c: Canvas, k: PlacedKey, t: MetroTheme) {
-        val face = keyFace(k, t)
-        keyPaint.color = face
-        rect.set(k.left, k.top, k.right, k.bottom)
-        c.drawRect(rect, keyPaint)
-        val onAccent = face == t.accent
+        val onAccent = isLit(k)
         val fg = if (onAccent) 0xFFFFFFFF.toInt() else t.text
         val cx = k.centerX
         val cy = k.centerY
@@ -352,9 +529,10 @@ class KeyboardView(context: Context) : View(context) {
         var left = k.centerX - w / 2f
         left = left.coerceIn(-padX, (geometry?.width ?: width.toFloat()) + padX - w)
         val bottom = k.top - gapY
-        // a hairline frame around the accent tile, like the long-press popup's
-        rect.set(left - dp, bottom - h - dp, left + w + dp, bottom + dp)
-        keyPaint.color = t.popupBorder
+        // a hairline frame in the keyboard's background colour, like the gaps between the keys
+        val frame = PREVIEW_FRAME_DP * dp
+        rect.set(left - frame, bottom - h - frame, left + w + frame, bottom + frame)
+        keyPaint.color = t.background
         c.drawRect(rect, keyPaint)
         rect.set(left, bottom - h, left + w, bottom)
         keyPaint.color = t.accent
@@ -677,7 +855,16 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     companion object {
+        /** thickness of the background-coloured frame around the key preview */
+        const val PREVIEW_FRAME_DP = 2.5f
         const val MAX_POINTS = 1024
+        /** how far a key's light reaches, in key heights */
+        const val GLOW_REACH = 0.95f
+        /** a held key's light: quick to come up, slower to die away */
+        const val FADE_IN_MS = 90f
+        const val FADE_OUT_MS = 320f
+        /** Windows Phone red: the delete key */
+        const val COLOR_DELETE = 0xFFE51400.toInt()
         const val GESTURE_START = 0.6f
         const val LONG_PRESS_MS = 380L
         const val REPEAT_START_MS = 400L

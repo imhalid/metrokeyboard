@@ -10,6 +10,8 @@ to Kotlin.
   press feedback and key preview, the 20 Windows Phone accent colours, dark / light / system theme.
   Windows 10 Mobile colours (charcoal, lighter function keys), the language shown on the space
   bar (swipe it to switch). The cursor is moved from the text editing panel in the bar.
+  Enter (in the accent) and backspace (red) light the keys around them: a soft wash and a brighter
+  rim that fade with the distance from the whole edge of the key. A held key lights its neighbours too, fading in and out.
 - **Layouts**: English QWERTY, Turkish Q (ğ ü ş ı i ö ç), two symbol pages (1/2, 2/2), emoji panel
   with categories and recents, phone/number keypad, e-mail (`@`, `.com`) and URL variants.
 - **Word Flow (shape writing)**: slide across the letters; the trace is drawn in the accent colour,
