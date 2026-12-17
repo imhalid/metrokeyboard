@@ -1,0 +1,181 @@
+# corrector.test.ts cases on the shipped data: tag autoMarked input want ts (make_golden_corrector_tests.ts)
+careful		Bugün cok yorgunum.	Bugün çok yorgunum.	Bugün çok yorgunum.
+careful		Yarın Ankaraya gidiyorum.	Yarın Ankara'ya gidiyorum.	Yarın Ankara'ya gidiyorum.
+careful		Birşey söylemek istiyorum ama hiç bir fikrim yok.	Bir şey söylemek istiyorum ama hiçbir fikrim yok.	Bir şey söylemek istiyorum ama hiçbir fikrim yok.
+careful		Bu iş biter mi bilmiyorum, sen geldinmi?	Bu iş biter mi bilmiyorum, sen geldin mi?	Bu iş biter mi bilmiyorum, sen geldin mi?
+careful		Yarın sen de gelecekmisin?	Yarın sen de gelecek misin?	Yarın sen de gelecek misin?
+careful		Eski sürüm daha iyiydi ama arenasıda doluydu.	Eski sürüm daha iyiydi ama arenası da doluydu.	Eski sürüm daha iyiydi ama arenası da doluydu.
+careful		Öyle bir şey diyorki herkes güldü.	Öyle bir şey diyor ki herkes güldü.	Öyle bir şey diyor ki herkes güldü.
+careful		Oysa ki ben ona söylemiştim.	Oysaki ben ona söylemiştim.	Oysaki ben ona söylemiştim.
+careful		Herkez geldi, malesef sen yoktun.	Herkes geldi, maalesef sen yoktun.	Herkes geldi, maalesef sen yoktun.
+careful		yapabiliur miyiz bunu	yapabilir miyiz bunu	yapabilir miyiz bunu
+careful		Kitabı bende kaldı, sen de gel.	Kitabı bende kaldı, sen de gel.	Kitabı bende kaldı, sen de gel.
+careful		Odada kimse yoktu, o da gelmedi.	Odada kimse yoktu, o da gelmedi.	Odada kimse yoktu, o da gelmedi.
+careful		Uç noktada durdu ve dişini sıktı.	Uç noktada durdu ve dişini sıktı.	Uç noktada durdu ve dişini sıktı.
+careful		Ankaralı arkadaşım Türklerin tarihini anlattı.	Ankaralı arkadaşım Türklerin tarihini anlattı.	Ankaralı arkadaşım Türklerin tarihini anlattı.
+careful		Türk Dil Kurumundan bir mektup geldi.	Türk Dil Kurumundan bir mektup geldi.	Türk Dil Kurumundan bir mektup geldi.
+careful		Kitabımı evde unuttum, sevgimi ona anlattım.	Kitabımı evde unuttum, sevgimi ona anlattım.	Kitabımı evde unuttum, sevgimi ona anlattım.
+careful		Evdeki hesap çarşıya uymaz.	Evdeki hesap çarşıya uymaz.	Evdeki hesap çarşıya uymaz.
+careful		Büyük boyunu kullanıyordum, küçük boyunuda aldım.	Büyük boyunu kullanıyordum, küçük boyunu da aldım.	Büyük boyunu kullanıyordum, küçük boyunu da aldım.
+careful		İklim değişikliği yağış düzeninide doğrudan etkiliyor.	İklim değişikliği yağış düzenini de doğrudan etkiliyor.	İklim değişikliği yağış düzenini de doğrudan etkiliyor.
+careful		Yüz yüze görüşmelerede yer verilmiştir.	Yüz yüze görüşmelere de yer verilmiştir.	Yüz yüze görüşmelere de yer verilmiştir.
+careful		Kendime almıştım, çok beğenince kardeşimede bir tane sipariş ettim.	Kendime almıştım, çok beğenince kardeşime de bir tane sipariş ettim.	Kendime almıştım, çok beğenince kardeşime de bir tane sipariş ettim.
+careful		Çocuk ortaokul da okurken müzikle ilgilendi.	Çocuk ortaokulda okurken müzikle ilgilendi.	Çocuk ortaokulda okurken müzikle ilgilendi.
+careful		Bu kayalık ta ilginç izler vardı.	Bu kayalıkta ilginç izler vardı.	Bu kayalıkta ilginç izler vardı.
+careful		Son güncellemeyi test ortamına yükledinizmi?	Son güncellemeyi test ortamına yüklediniz mi?	Son güncellemeyi test ortamına yüklediniz mi?
+careful		Bu mont yeterince sıcak tutarmı diye tereddüt etmiştim.	Bu mont yeterince sıcak tutar mı diye tereddüt etmiştim.	Bu mont yeterince sıcak tutar mı diye tereddüt etmiştim.
+careful		Aldığım takım gerçekten güzelmi güzel.	Aldığım takım gerçekten güzel mi güzel.	Aldığım takım gerçekten güzel mi güzel.
+careful		Tasarım revizyonlarını Zeynepten teslim aldık.	Tasarım revizyonlarını Zeynep'ten teslim aldık.	Tasarım revizyonlarını Zeynep'ten teslim aldık.
+careful		Bursadan gönderdiğimiz koli bu sabah teslim edilmiştir.	Bursa'dan gönderdiğimiz koli bu sabah teslim edilmiştir.	Bursa'dan gönderdiğimiz koli bu sabah teslim edilmiştir.
+careful		Ödevin araştırma bölümünü Elifin hazırladığı kaynakçayla birleştirdik.	Ödevin araştırma bölümünü Elif'in hazırladığı kaynakçayla birleştirdik.	Ödevin araştırma bölümünü Elif'in hazırladığı kaynakçayla birleştirdik.
+careful		Bağlantı TLSnin güncel sürümüyle korunuyor.	Bağlantı TLS'nin güncel sürümüyle korunuyor.	Bağlantı TLS'nin güncel sürümüyle korunuyor.
+careful		Uygulamayı silip tekrar yukleyince düzeldi.	Uygulamayı silip tekrar yükleyince düzeldi.	Uygulamayı silip tekrar yükleyince düzeldi.
+careful		Kutunun köşesi biraz ezilmisti.	Kutunun köşesi biraz ezilmişti.	Kutunun köşesi biraz ezilmişti.
+careful		Eve dönerken marketten ekmek ve yogurt alabilir misin?	Eve dönerken marketten ekmek ve yoğurt alabilir misin?	Eve dönerken marketten ekmek ve yoğurt alabilir misin?
+careful		Bu dizustu bilgisayari oyun icin alan var mi?	Bu dizüstü bilgisayarı oyun için alan var mı?	Bu dizüstü bilgisayarı oyun için alan var mı?
+careful		Yüzden fazla kişi biliyorumki bunu gördü.	Yüzden fazla kişi biliyorum ki bunu gördü.	Yüzden fazla kişi biliyorum ki bunu gördü.
+careful		Ravenna'nin eski yapıları korunmuştur.	Ravenna'nın eski yapıları korunmuştur.	Ravenna'nın eski yapıları korunmuştur.
+careful		Dün okuldaydi ama hazirliklariyla ilgileniyordu.	Dün okuldaydı ama hazırlıklarıyla ilgileniyordu.	Dün okuldaydı ama hazırlıklarıyla ilgileniyordu.
+careful		Yarin erken gidecegiz ve bu konuyu kapatacaktir.	Yarın erken gideceğiz ve bu konuyu kapatacaktır.	Yarın erken gideceğiz ve bu konuyu kapatacaktır.
+careful		Bir dogrunun egrisi ve makasi cizildi.	Bir doğrunun eğrisi ve makası çizildi.	Bir doğrunun eğrisi ve makası çizildi.
+careful		Hava isinmadir ama gecenleri unutmadi.	Hava ısınmadır ama geçenleri unutmadı.	Hava ısınmadır ama geçenleri unutmadı.
+careful		Isa'nin dogumu ve Istanbul'da yasam.	İsa'nın doğumu ve İstanbul'da yaşam.	İsa'nın doğumu ve İstanbul'da yaşam.
+careful		Bu Odullerinde buyuk basari gosterdi.	Bu Ödüllerinde büyük başarı gösterdi.	Bu Ödüllerinde büyük başarı gösterdi.
+careful		13 Kasımda toplantı yapıldı.	13 Kasım'da toplantı yapıldı.	13 Kasım'da toplantı yapıldı.
+careful		Dün Karacadan güzel bir haber geldi.	Dün Karaca'dan güzel bir haber geldi.	Dün Karaca'dan güzel bir haber geldi.
+careful		Arkadaşım Discordu ve Arsenalı çok seviyor.	Arkadaşım Discord'u ve Arsenal'ı çok seviyor.	Arkadaşım Discord'u ve Arsenal'ı çok seviyor.
+careful		Takım Malatyaspora karşı oynadı.	Takım Malatyaspor'a karşı oynadı.	Takım Malatyaspor'a karşı oynadı.
+careful		Yazar Aclan Beyin evine gitti.	Yazar Aclan Bey'in evine gitti.	Yazar Aclan Bey'in evine gitti.
+careful		Güncelleme MacOSdaki ve OpenAIden gelen hatayı giderdi.	Güncelleme MacOS'daki ve OpenAI'den gelen hatayı giderdi.	Güncelleme MacOS'daki ve OpenAI'den gelen hatayı giderdi.
+careful		Çok masrflı bir mddesel liste hazırladm.	Çok masraflı bir maddesel liste hazırladım.	Çok masraflı bir maddesel liste hazırladım.
+careful		Yeni çizien rapou zamanpa inceledik.	Yeni çizilen raporu zamanla inceledik.	Yeni çizilen raporu zamanla inceledik.
+careful		Bu kitap üzerined uzun uzun konuştuk.	Bu kitap üzerinde uzun uzun konuştuk.	Bu kitap üzerinde uzun uzun konuştuk.
+careful		Çok çalışıyrum ama siparşim henüz gelmedi.	Çok çalışıyorum ama siparişim henüz gelmedi.	Çok çalışıyorum ama siparişim henüz gelmedi.
+careful		Bu fikirden vaz geçtim ama zaman kayıp ettim.	Bu fikirden vazgeçtim ama zaman kaybettim.	Bu fikirden vazgeçtim ama zaman kaybettim.
+careful		Kendimi iyi his ediyorum, bunu ön gördüm.	Kendimi iyi hissediyorum, bunu öngördüm.	Kendimi iyi hissediyorum, bunu öngördüm.
+careful		Durumu hemen farkettim ama evi terketti.	Durumu hemen fark ettim ama evi terk etti.	Durumu hemen fark ettim ama evi terk etti.
+careful		Başvuru kabuledildi, çalışma devamediyor.	Başvuru kabul edildi, çalışma devam ediyor.	Başvuru kabul edildi, çalışma devam ediyor.
+careful		Bu durumu siz de hisettiniz mi?	Bu durumu siz de hissettiniz mi?	Bu durumu siz de hissettiniz mi?
+careful		Haftasonu yurtiçi seyahatimiz git gide uzadı.	Hafta sonu yurt içi seyahatimiz gitgide uzadı.	Hafta sonu yurt içi seyahatimiz gitgide uzadı.
+careful		Mağazaya hoşgeldiniz, bizimde haberimiz oldu.	Mağazaya hoş geldiniz, bizim de haberimiz oldu.	Mağazaya hoş geldiniz, bizim de haberimiz oldu.
+careful		Çok üzülsede istemesede bunu kabullendi.	Çok üzülse de istemese de bunu kabullendi.	Çok üzülse de istemese de bunu kabullendi.
+careful		Böyle bir ihtimalide göz önünde bulundurduk.	Böyle bir ihtimali de göz önünde bulundurduk.	Böyle bir ihtimali de göz önünde bulundurduk.
+careful		Burası Ankara'dada bilinir, Çin'dirki meşhurdur.	Burası Ankara'da da bilinir, Çin'dir ki meşhurdur.	Burası Ankara'da da bilinir, Çin'dir ki meşhurdur.
+careful		Dün bne eve geç geldim.	Dün ben eve geç geldim.	Dün ben eve geç geldim.
+careful		Bu akşam ane eve geldi.	Bu akşam anne eve geldi.	Bu akşam anne eve geldi.
+careful		Bugün ann e erken geldi.	Bugün anne erken geldi.	Bugün anne erken geldi.
+careful		Bunu neden yapmıyorsunanlamadim.	Bunu neden yapmıyorsun anlamadım.	Bunu neden yapmıyorsun anlamadım.
+careful		Dün akşam bende geldim.	Dün akşam ben de geldim.	Dün akşam ben de geldim.
+careful		Bizde gittik oraya.	Biz de gittik oraya.	Biz de gittik oraya.
+careful		Kitap bende kaldı.	Kitap bende kaldı.	Kitap bende kaldı.
+careful		Bişey yazıyorum ama düzeltmiyor.	Bir şey yazıyorum ama düzeltmiyor.	Bir şey yazıyorum ama düzeltmiyor.
+careful		hiçbişey olmadı	hiçbir şey olmadı	hiçbir şey olmadı
+careful		Mesela burada nuler oluyor?	Mesela burada neler oluyor?	Mesela burada neler oluyor?
+careful		Mesela brada neler oluyor?	Mesela burada neler oluyor?	Mesela burada neler oluyor?
+careful		Şuna bir bka.	Şuna bir bak.	Şuna bir bak.
+careful		Bu aralar çok çalşıyorum.	Bu aralar çok çalışıyorum.	Bu aralar çok çalışıyorum.
+careful		Yarın akşam görüşrüz.	Yarın akşam görüşürüz.	Yarın akşam görüşürüz.
+careful		Kitap bende kaldı.	Kitap bende kaldı.	Kitap bende kaldı.
+careful		Bu iyi değildirdir.	Bu iyi değildirdir.	Bu iyi değildirdir.
+careful		Yarın ne yapacağını biliyormusunm?	Yarın ne yapacağını biliyor musun?	Yarın ne yapacağını biliyor musun?
+careful		Birazdan yanına geliyorm.	Birazdan yanına geliyorum.	Birazdan yanına geliyorum.
+careful		Bunu tek başıma yapabilirm.	Bunu tek başıma yapabilirim.	Bunu tek başıma yapabilirim.
+careful		İstersen yarın eve gidebilirm.	İstersen yarın eve gidebilirim.	İstersen yarın eve gidebilirim.
+careful		Yoldayım birazdan gelyorm.	Yoldayım birazdan geliyorum.	Yoldayım birazdan geliyorum.
+careful		Bu proje üzerinde çok çalışıyrm.	Bu proje üzerinde çok çalışıyorum.	Bu proje üzerinde çok çalışıyorum.
+careful		Bu anlaşma ABDde ve ABDnin tarihinde önemlidir.	Bu anlaşma ABD'de ve ABD'nin tarihinde önemlidir.	Bu anlaşma ABD'de ve ABD'nin tarihinde önemlidir.
+careful		Gemi Marmara Denizinin ortasından geçti.	Gemi Marmara Denizi'nin ortasından geçti.	Gemi Marmara Denizi'nin ortasından geçti.
+careful		Ankara, Türkiye Cumhuriyetinin başkentidir.	Ankara, Türkiye Cumhuriyeti'nin başkentidir.	Ankara, Türkiye Cumhuriyeti'nin başkentidir.
+careful		Ailem Kadıköy Mahallesinde oturuyor.	Ailem Kadıköy Mahallesi'nde oturuyor.	Ailem Kadıköy Mahallesi'nde oturuyor.
+careful		Yazın Van Gölünde ve Ağrı Dağının eteklerinde gezdik.	Yazın Van Gölü'nde ve Ağrı Dağı'nın eteklerinde gezdik.	Yazın Van Gölü'nde ve Ağrı Dağı'nın eteklerinde gezdik.
+careful		Akşam İstiklal Caddesinde yürüyüş yaptık.	Akşam İstiklal Caddesi'nde yürüyüş yaptık.	Akşam İstiklal Caddesi'nde yürüyüş yaptık.
+careful		Dugonglar Büyük Okyanusta yaşarlar.	Dugonglar Büyük Okyanus'ta yaşarlar.	Dugonglar Büyük Okyanus'ta yaşarlar.
+careful		Belge Osmanlı Devletinin arşivindedir.	Belge Osmanlı Devleti'nin arşivindedir.	Belge Osmanlı Devleti'nin arşivindedir.
+careful		Ülke Avrupa Birliğine resmen başvurdu.	Ülke Avrupa Birliği'ne resmen başvurdu.	Ülke Avrupa Birliği'ne resmen başvurdu.
+careful		Kimmiş o kapıdaki?	Kimmiş o kapıdaki?	Kimmiş o kapıdaki?
+careful		Her neyse, bunu sonra konuşuruz.	Her neyse, bunu sonra konuşuruz.	Her neyse, bunu sonra konuşuruz.
+careful		İkinizin de gelmesi gerekiyor.	İkinizin de gelmesi gerekiyor.	İkinizin de gelmesi gerekiyor.
+careful		Giyside küçük bir leke vardı.	Giyside küçük bir leke vardı.	Giyside küçük bir leke vardı.
+careful		Ekimde havalar yavaş yavaş soğur.	Ekimde havalar yavaş yavaş soğur.	Ekimde havalar yavaş yavaş soğur.
+careful		Bu işin cabası da var.	Bu işin cabası da var.	Bu işin cabası da var.
+careful		Yapay zekâyı kolluyor, ona yardımcı oluyorduk.	Yapay zekâyı kolluyor, ona yardımcı oluyorduk.	Yapay zekâyı kolluyor, ona yardımcı oluyorduk.
+careful		Düğmeye basınız lütfen.	Düğmeye basınız lütfen.	Düğmeye basınız lütfen.
+careful		Toplantıya Asil'in ekibi de katıldı.	Toplantıya Asil'in ekibi de katıldı.	Toplantıya Asil'in ekibi de katıldı.
+careful		Bu saat mi doğru gösteriyor?	Bu saat mi doğru gösteriyor?	Bu saat mi doğru gösteriyor?
+careful		Sırpları ve Müslümanlara yapılan yardımları anlattı.	Sırpları ve Müslümanlara yapılan yardımları anlattı.	Sırpları ve Müslümanlara yapılan yardımları anlattı.
+careful		Hırvatçadan çevrilen metni okuduk.	Hırvatçadan çevrilen metni okuduk.	Hırvatçadan çevrilen metni okuduk.
+careful		Ta çocukluğundan beri burada yaşar.	Ta çocukluğundan beri burada yaşar.	Ta çocukluğundan beri burada yaşar.
+careful		O dönemin Japonlarının etkisi büyüktür.	O dönemin Japonlarının etkisi büyüktür.	O dönemin Japonlarının etkisi büyüktür.
+careful		Bu gelenek eski Yunanlardandır.	Bu gelenek eski Yunanlardandır.	Bu gelenek eski Yunanlardandır.
+careful		Yazar Mortimer'i bu bölümde yeniden anlattı.	Yazar Mortimer'i bu bölümde yeniden anlattı.	Yazar Mortimer'i bu bölümde yeniden anlattı.
+careful		Prens Morza Bagrim bu bölgede uzun süre kaldı.	Prens Morza Bagrim bu bölgede uzun süre kaldı.	Prens Morza Bagrim bu bölgede uzun süre kaldı.
+careful		Akciğerdeki alveolusun yapısı mikroskopla incelendi.	Akciğerdeki alveolusun yapısı mikroskopla incelendi.	Akciğerdeki alveolusun yapısı mikroskopla incelendi.
+careful		Bu breki maçı belirledi.	Bu breki maçı belirledi.	Bu breki maçı belirledi.
+careful		Aynı durum başka bölgedelerde görüldü.	Aynı durum başka bölgedelerde görüldü.	Aynı durum başka bölgedelerde görüldü.
+careful		Danimarkacada bu sözcük farklı kullanılır.	Danimarkacada bu sözcük farklı kullanılır.	Danimarkacada bu sözcük farklı kullanılır.
+careful		Macbeth'inde ve Sözlük'ünde aynı tema işlenir.	Macbeth'inde ve Sözlük'ünde aynı tema işlenir.	Macbeth'inde ve Sözlük'ünde aynı tema işlenir.
+careful		Fatimi devleti tarih kitaplarında anlatılır.	Fatimi devleti tarih kitaplarında anlatılır.	Fatimi devleti tarih kitaplarında anlatılır.
+careful		Dekolmanı ameliyatla tedavi edildi.	Dekolmanı ameliyatla tedavi edildi.	Dekolmanı ameliyatla tedavi edildi.
+careful		Bu işin olmağı zor görünüyor.	Bu işin olmağı zor görünüyor.	Bu işin olmağı zor görünüyor.
+careful		İnsan bazen lmre gibi yazımlar görür.	İnsan bazen lmre gibi yazımlar görür.	İnsan bazen lmre gibi yazımlar görür.
+careful		Ann e mektup göndermek istedi.	Ann e mektup göndermek istedi.	Ann e mektup göndermek istedi.
+careful		Bu ne de güzel, o da geldi.	Bu ne de güzel, o da geldi.	Bu ne de güzel, o da geldi.
+careful		Dün ben bir an şu ne dedim.	Dün ben bir an şu ne dedim.	Dün ben bir an şu ne dedim.
+careful		Öğrenci Ankara Üniversitesinde okuyor.	Öğrenci Ankara Üniversitesinde okuyor.	Öğrenci Ankara Üniversitesinde okuyor.
+careful		Lider Adalet Partisinin kararını açıkladı.	Lider Adalet Partisinin kararını açıkladı.	Lider Adalet Partisinin kararını açıkladı.
+careful		Yüksek Seçim Kurulunun verileri yayımlandı.	Yüksek Seçim Kurulunun verileri yayımlandı.	Yüksek Seçim Kurulunun verileri yayımlandı.
+careful		Bu rapor Amerikan Psikiyatri Birliğinin çalışmasıdır.	Bu rapor Amerikan Psikiyatri Birliğinin çalışmasıdır.	Bu rapor Amerikan Psikiyatri Birliğinin çalışmasıdır.
+careful		Mezun olduğu Kabataş Erkek Lisesinin takımında oynadı.	Mezun olduğu Kabataş Erkek Lisesinin takımında oynadı.	Mezun olduğu Kabataş Erkek Lisesinin takımında oynadı.
+careful		Bu maç Superbowl akşamında izlendi.	Bu maç Superbowl akşamında izlendi.	Bu maç Superbowl akşamında izlendi.
+careful		Hımm, bu fikri daha önce düşünmemiştim.	Hımm, bu fikri daha önce düşünmemiştim.	Hımm, bu fikri daha önce düşünmemiştim.
+sentence		Başvuruyu türk dil kurumuna gönderdik.	Başvuruyu Türk Dil Kurumuna gönderdik.	Başvuruyu Türk Dil Kurumuna gönderdik.
+sentence		Dün Türk Dil Kurumu'ndan bir mektup geldi.	Dün Türk Dil Kurumundan bir mektup geldi.	Dün Türk Dil Kurumundan bir mektup geldi.
+sentence		Ankara Üniversitesi'nde konferans var.	Ankara Üniversitesinde konferans var.	Ankara Üniversitesinde konferans var.
+sentence		Türkiye Büyük Millet Meclisi'ne sunuldu.	Türkiye Büyük Millet Meclisine sunuldu.	Türkiye Büyük Millet Meclisine sunuldu.
+sentence		Toplantı avrupa birliğine bildirildi.	Toplantı Avrupa Birliği'ne bildirildi.	Toplantı Avrupa Birliği'ne bildirildi.
+sentence		Dilekçeyi Türk Dil Kurumu başkanına verdik.	Dilekçeyi Türk Dil Kurumu Başkanı'na verdik.	Dilekçeyi Türk Dil Kurumu Başkanı'na verdik.
+sentence		Hafta sonu van gölünde yüzdük.	Hafta sonu Van Gölü'nde yüzdük.	Hafta sonu Van Gölü'nde yüzdük.
+sentence		Dün rumeli hisarında fotoğraf çektik.	Dün Rumeli Hisarı'nda fotoğraf çektik.	Dün Rumeli Hisarı'nda fotoğraf çektik.
+sentence		Kışın doğu anadolu bölgesinde kar yağar.	Kışın Doğu Anadolu Bölgesi'nde kar yağar.	Kışın Doğu Anadolu Bölgesi'nde kar yağar.
+sentence		Türkçe'yi çok güzel konuşuyor.	Türkçeyi çok güzel konuşuyor.	Türkçeyi çok güzel konuşuyor.
+sentence		Hristiyanlık'ın tarihi üzerine bir kitap okudu.	Hristiyanlığın tarihi üzerine bir kitap okudu.	Hristiyanlığın tarihi üzerine bir kitap okudu.
+sentence		Ankaralı'lar bu havaya alışıktır.	Ankaralılar bu havaya alışıktır.	Ankaralılar bu havaya alışıktır.
+sentence		Türkler'in tarihi çok eskidir.	Türklerin tarihi çok eskidir.	Türklerin tarihi çok eskidir.
+sentence		Başbakanlık'a dilekçe yazdık.	Başbakanlığa dilekçe yazdık.	Başbakanlığa dilekçe yazdık.
+sentence		İslamiyet'e sadakat önemlidir.	İslamiyet'e sadakat önemlidir.	İslamiyet'e sadakat önemlidir.
+sentence		Selinin'kini masada bıraktım.	Selin'inkini masada bıraktım.	Selin'inkini masada bıraktım.
+sentence		Türkiyemiz'in geleceği parlaktır.	Türkiye'mizin geleceği parlaktır.	Türkiye'mizin geleceği parlaktır.
+sentence		Bu bina 1985te inşa edilmiş.	Bu bina 1985'te inşa edilmiş.	Bu bina 1985'te inşa edilmiş.
+sentence		Rapor 2023de tamamlandı.	Rapor 2023'te tamamlandı.	Rapor 2023'te tamamlandı.
+sentence		Olay 1985'de yaşanmış.	Olay 1985'te yaşanmış.	Olay 1985'te yaşanmış.
+sentence		Bu tarz 80lere çok uygun.	Bu tarz 80'lere çok uygun.	Bu tarz 80'lere çok uygun.
+sentence		Toplantıyı prof. dr. ahmet yılmaz yönetti.	Toplantıyı Prof. Dr. Ahmet Yılmaz yönetti.	Toplantıyı Prof. Dr. Ahmet Yılmaz yönetti.
+sentence		Dersi ahmet hocaya sorduk.	Dersi Ahmet Hoca'ya sorduk.	Dersi Ahmet Hoca'ya sorduk.
+sentence		Sayın başkana teşekkür ederiz.	Sayın Başkan'a teşekkür ederiz.	Sayın Başkan'a teşekkür ederiz.
+sentence		Toplantı 17 aralıkta yapılacak.	Toplantı 17 Aralık'ta yapılacak.	Toplantı 17 Aralık'ta yapılacak.
+sentence		Bu eser eski çağın izlerini taşıyor.	Bu eser Eski Çağ'ın izlerini taşıyor.	Bu eser Eski Çağ'ın izlerini taşıyor.
+sentence		Tören cumhuriyet bayramında yapıldı.	Tören Cumhuriyet Bayramı'nda yapıldı.	Tören Cumhuriyet Bayramı'nda yapıldı.
+sentence		Bay Reede, ofisten aradılar.	Bay Reede, ofisten aradılar.	Bay Reede, ofisten aradılar.
+sentence		Anna, sen onun en iyi arkadaşısın.	Anna, sen onun en iyi arkadaşısın.	Anna, sen onun en iyi arkadaşısın.
+sentence		Jimi Hendrix sahneye çıktı.	Jimi Hendrix sahneye çıktı.	Jimi Hendrix sahneye çıktı.
+sentence		Gabrielle uzun bir yolculuğa çıktı.	Gabrielle uzun bir yolculuğa çıktı.	Gabrielle uzun bir yolculuğa çıktı.
+sentence		Lynne bu çalışmayı inceledi.	Lynne bu çalışmayı inceledi.	Lynne bu çalışmayı inceledi.
+sentence		Michelin Rehberi ünlü bir ödüldür.	Michelin Rehberi ünlü bir ödüldür.	Michelin Rehberi ünlü bir ödüldür.
+sentence		Tam 3 gün arda arda Meksika'da kaldı.	Tam 3 gün arda arda Meksika'da kaldı.	Tam 3 gün arda arda Meksika'da kaldı.
+sentence		Lig'inde yer alan dokuz kulüpten biridir.	Lig'inde yer alan dokuz kulüpten biridir.	Lig'inde yer alan dokuz kulüpten biridir.
+sentence		Hâlâ İngilizce kursuna gidiyor mu?	Hâlâ İngilizce kursuna gidiyor mu?	Hâlâ İngilizce kursuna gidiyor mu?
+sentence		Öğrencilerine olan sevgisi gözlerinden okunuyordu.	Öğrencilerine olan sevgisi gözlerinden okunuyordu.	Öğrencilerine olan sevgisi gözlerinden okunuyordu.
+sentence		Canım, yarın görüşürüz.	Canım, yarın görüşürüz.	Canım, yarın görüşürüz.
+sentence		Borcunu zamanında ödemiş.	Borcunu zamanında ödemiş.	Borcunu zamanında ödemiş.
+careful		Burda ne noldu, bilmiyorum.	Burda ne noldu, bilmiyorum.	Burda ne noldu, bilmiyorum.
+careful		Yarın gidecem, sen nerde kaldın?	Yarın gidecem, sen nerde kaldın?	Yarın gidecem, sen nerde kaldın?
+contractions		Burda ne oldu, bilmiyorum.	Burada ne oldu, bilmiyorum.	Burada ne oldu, bilmiyorum.
+contractions		Yarın gidecem, sen nerde kaldın?	Yarın gideceğim, sen nerede kaldın?	Yarın gideceğim, sen nerede kaldın?
+contractions		Bugün noldu?	Bugün ne oldu?	Bugün ne oldu?
+careful	0-4	Açık deniz boru hatti 	Açık deniz boru hattı 	Açık deniz boru hattı 
+careful		Açık deniz boru hatti 	Açık deniz boru hatti 	Açık deniz boru hatti 
+careful		Yarin gelecekmisin, hic bir sey yok.	Yarın gelecek misin, hiçbir şey yok.	Yarın gelecek misin, hiçbir şey yok.
+careful		bir cok insan geldi	birçok insan geldi	birçok insan geldi
+careful		Ona yardim ediyor oluyorduk.	Ona yardım ediyor oluyorduk.	Ona yardım ediyor oluyorduk.
+careful		Ona yardım ediyor oluyorduk.	Ona yardım ediyor oluyorduk.	Ona yardım ediyor oluyorduk.
+careful		bu cihaz neden duzeltmiyor	bu cihaz neden düzeltmiyor	bu cihaz neden düzeltmiyor

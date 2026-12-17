@@ -1,0 +1,120 @@
+# Metro Keyboard
+
+An Android keyboard (Kotlin) that looks and behaves like the Windows 10 Mobile keyboard. Its only
+third-party library is sherpa-onnx, for offline voice typing; Turkish spelling is tinyfix-tr, ported
+to Kotlin.
+
+## What it does
+
+- **Metro look**: flat square keys, hairline gaps, Segoe-style labels (Selawik), accent-coloured
+  press feedback and key preview, the 20 Windows Phone accent colours, dark / light / system theme.
+  Windows 10 Mobile colours (charcoal, lighter function keys), the language shown on the space
+  bar (swipe it to switch), and the cursor control nub in the middle of the letters (between
+  g h v b on Turkish Q, between g and v on English): drag it to move the cursor.
+- **Layouts**: English QWERTY, Turkish Q (ğ ü ş ı i ö ç), two symbol pages (1/2, 2/2), emoji panel
+  with categories and recents, phone/number keypad, e-mail (`@`, `.com`) and URL variants.
+- **Word Flow (shape writing)**: slide across the letters; the trace is drawn in the accent colour,
+  the word is inserted with automatic spaces, alternatives appear in the suggestion bar, one
+  backspace removes the whole flowed word.
+- **Text suggestions and autocorrect**: keyboard-aware spelling correction (neighbouring keys,
+  doubled/missed letters, swapped letters, missing apostrophes, missing Turkish accents:
+  `gunaydin` → `günaydın`), completions, next-word predictions learned from your typing,
+  backspace right after a correction undoes it (and the word is left alone afterwards),
+  new words are learned (tap the plain word in the bar, or type it twice).
+- **Turkish spelling rules (tinyfix)**: in Türkçe, [tinyfix-tr](https://github.com/imhalid/tinyfix-tr)
+  (ported to Kotlin, offline) decides first at each space: apostrophes on names (`ankaraya` →
+  `Ankara'ya`), joined and split words (`hiç bir` → `hiçbir`, `masa da` → `masada`,
+  `geliyormusun` → `geliyor musun`), Turkish letters, known misspellings (`herkez` → `herkes`).
+  Its morphology knows every inflected form, so rare forms are never "corrected" into a dictionary
+  word, and unknown words get its ranked suggestions in the bar. When you end a sentence or pause
+  for a second, the sentence is checked again with the words on both sides and a small context
+  model (`bende geldim` → `ben de geldim`); its changes apply only where the text is still exactly
+  as checked, and backspace right after undoes them. Undoing a correction makes tinyfix leave that
+  text alone. Dictated Turkish gets the same rules. Settings: *turkish spelling rules (tinyfix)*,
+  *check whole sentences with the context model*, *capitalise names and abbreviations (turkish)*
+  (all on). Never in passwords, shortcut triggers, addresses or code.
+- **Typing details**: sentence auto-capitalisation, double-tap shift for caps lock, double space
+  inserts ". ", punctuation attaches to the previous word after a suggestion, long-press for
+  accents and punctuation, backspace repeat, rolling multi-finger typing, Turkish İ/ı casing.
+- **System spell checker**: the same dictionaries underline mistakes in every app.
+- **Clipboard history**: the last 20 text clips (an hour each; pinned ones stay), a chip in the
+  suggestion bar for something just copied, and a clipboard panel (clipboard icon in the idle bar).
+  Clips marked sensitive or copied from password fields are skipped.
+- **InPrivate fields**: in password fields and fields that ask for no personalised learning
+  (incognito tabs), nothing is learned or remembered (words, emoji recents, clips); a small mark on
+  the space bar shows it.
+- **Optional number row** above the letters (setting *show number row*), with superscripts and
+  fractions on long press.
+- **Split keyboard in landscape** (setting *split the keyboard in landscape*, on by default): the
+  letters and symbol pages part into a left and a right half with an empty band in the middle
+  (`q w e r t | y u i o p`, Turkish `q w e r t y | u ı o p ğ ü`), a space key on each side. Word Flow
+  still works across the gap; T9, the number pads and the panels stay full width.
+- **Text editing panel** (cursor icon in the idle bar): arrows with key repeat around a *select*
+  toggle, word left / right, line start / end, select all, cut, copy, paste, undo / redo,
+  delete word.
+- **Text shortcuts** (settings → *text shortcuts*): your own `brb` → *be right back*, `@@` → an e-mail
+  address. A typed shortcut offers its phrase as the first suggestion; optionally space expands it
+  (backspace right after undoes it). They work in private fields too, never in passwords.
+- **Voice typing in Turkish, offline** (microphone in the idle bar while the keyboard is in Türkçe;
+  not in password fields): a panel with a level meter and a stop button replaces the keys, the words
+  appear as you speak and are committed at each pause, with a capital at sentence starts and a space
+  before them as needed. Speech is recognised on the phone by [seda-v0.2](https://huggingface.co/atasoglu/seda-v0.2)
+  models running in sherpa-onnx; nothing is recorded or sent anywhere, and the keyboard itself never
+  goes online. The tiny model (0.64 s chunks, greedy) is built in; settings → *voice typing* asks for
+  the microphone permission, tests it, and downloads bigger packs from Hugging Face (pinned
+  revisions, SHA-256 checked, resumable): the tiny model with its language model (25.3 MB) and
+  seda-v0.2 *balanced* (90.7 MB). The best installed pack is used. Listening stops by itself after
+  8 s without new words. The text is spoken-form (lowercase, no punctuation, numbers as words): seda's
+  formatter model (punctuation, casing, digits) needs ONNX Runtime's Java API and is not used yet.
+- **Personal dictionary** (settings → *personal dictionary*): the learned words per language, with
+  search, delete, add and clear; export / import of all words and shortcuts as a plain text file.
+
+## Build and install
+
+```bash
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+The APK is for 64-bit ARM phones only (`arm64-v8a`; voice typing's native code). On an x86_64
+emulator build with `-Pemulator`, which adds the x86_64 libraries: ONNX Runtime's ARM code crashes
+under the emulator's ARM translation, so voice typing is offered only where the libraries run
+natively. sherpa-onnx is vendored as the official AAR of its v2.0.4 release
+(`app/libs/sherpa-onnx-2.0.4.aar`, SHA-256 checked before every build).
+
+Open **Metro Keyboard** from the launcher, tap *enable the keyboard*, then *choose metro keyboard*.
+
+## Tests
+
+```bash
+./gradlew :app:testDebugUnitTest          # engine: autocorrect, Word Flow decoding, typing logic
+python3 tools/device_test.py --shots shots # end-to-end on a device/emulator via adb
+```
+
+The tinyfix port is checked against golden output of the TypeScript engine
+(`app/src/test/resources/tinyfix/golden/`, regenerated with the `tools/make_golden*.ts` scripts);
+how it was ported and how the keyboard uses it: `docs/tinyfix-port.md`.
+
+The device test needs the debug build selected as the input method; on an emulator with a
+hardware keyboard also run `adb shell settings put secure show_ime_with_hard_keyboard 1`.
+
+Voice typing on a device or emulator (debug builds): `adb shell am broadcast -n
+com.metrokeyboard/.bench.VoiceProbe --es wav /data/local/tmp/speech.wav [--es pack large]` decodes a
+16 kHz WAV with a pack and logs the text (tag `MetroVoiceProbe`); `--es feed <wav>` makes the
+keyboard's voice typing listen to that recording instead of the microphone (`--es feed ""` undoes it).
+
+## Credits
+
+- Typeface: Selawik © Microsoft, SIL Open Font License 1.1 (`app/src/main/assets/fonts/OFL-Selawik.txt`).
+- Word lists: FrequencyWords by Hermit Dave, CC BY-SA 4.0 (`app/src/main/assets/dict/LICENSE.txt`).
+- Turkish autocorrect data (tinyfix-tr by imhalid, `app/src/main/assets/tinyfix/`): CC BY-SA 4.0; word frequencies
+  from Turkish Wikipedia (CC BY-SA 4.0) and OpenSubtitles via OPUS (Lison & Tiedemann 2016), see `NOTICE.txt`.
+- Turkish morphology: derived from Zemberek-NLP © 2018 Ahmet A. Akın, Mehmet D. Akın, Apache License 2.0
+  (`app/src/main/assets/tinyfix/LICENSE-zemberek.txt`).
+- Voice models: [seda-v0.2-tiny](https://huggingface.co/atasoglu/seda-v0.2-tiny) (built in, unmodified,
+  `app/src/main/assets/voice/seda-v0.2-tiny/NOTICE.txt`) and [seda-v0.2](https://huggingface.co/atasoglu/seda-v0.2)
+  (downloaded) by Ahmet Atasoğlu, CC BY-SA 4.0.
+- Speech recognition: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (k2-fsa), Apache License 2.0,
+  with [ONNX Runtime](https://github.com/microsoft/onnxruntime) (Microsoft), MIT License.
+
+Windows and Windows Phone are trademarks of Microsoft; this project is not affiliated with Microsoft.

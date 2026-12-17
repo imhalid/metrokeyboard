@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<spell-checker xmlns:android="http://schemas.android.com/apk/res/android"
+    android:label="@string/spell_name"
+    android:settingsActivity="com.metrokeyboard.ui.SettingsActivity">
+    <subtype android:label="@string/subtype_en" android:subtypeLocale="en_US" />
+    <subtype android:label="@string/subtype_tr" android:subtypeLocale="tr_TR" />
+</spell-checker>

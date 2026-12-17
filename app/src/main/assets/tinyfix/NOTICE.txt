@@ -1,0 +1,17 @@
+tinyfix-tr data files (lexicon.bin, morph.bin, known.tsv, context.onnx)
+Source: https://huggingface.co/imhalid/tinyfix-tr (commit d1e88233bc0c64e697a996833a21de144d4f1c18)
+Engine: https://github.com/imhalid/tinyfix-tr (ported to Kotlin in com.metrokeyboard.engine.tinyfix)
+
+The data files are released under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+- Word frequencies come from Turkish Wikipedia (CC BY-SA 4.0).
+- Conversational word frequencies come from movie and TV subtitles from OpenSubtitles.org, via the OPUS corpus:
+  P. Lison and J. Tiedemann, 2016, "OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV
+  Subtitles", LREC 2016. Only word counts are distributed; no subtitle text is included.
+
+Morphology (morph.bin and the code in engine/tinyfix/morphology) is derived from Zemberek-NLP
+(https://github.com/ahmetaa/zemberek-nlp), Copyright 2018 Ahmet A. Akın, Mehmet D. Akın,
+licensed under the Apache License, Version 2.0 (see LICENSE-zemberek.txt). The Kotlin code was translated
+from tinyfix-tr's TypeScript adaptation (src/morphology), which adapts TurkishMorphotactics.java,
+Conditions.java, StemTransitionsBase.java, RuleBasedAnalyzer.java, AttributesHelper.java and the
+Zemberek .dict lexicon format; it was modified for spellchecking precision (see tinyfix-tr
+src/morphology/NOTICE.md).

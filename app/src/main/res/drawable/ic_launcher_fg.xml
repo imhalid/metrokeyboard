@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- a tiny Metro keyboard: three rows of flat keys and a space bar -->
+    <path android:fillColor="#FFFFFF" android:pathData="M30,38h8v8h-8zM40,38h8v8h-8zM50,38h8v8h-8zM60,38h8v8h-8zM70,38h8v8h-8zM35,48h8v8h-8zM45,48h8v8h-8zM55,48h8v8h-8zM65,48h8v8h-8zM30,58h8v8h-8zM40,58h28v8h-28zM70,58h8v8h-8z" />
+</vector>

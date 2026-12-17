@@ -1,0 +1,7 @@
+en.txt and tr.txt are derived from FrequencyWords by Hermit Dave
+(https://github.com/hermitdave/FrequencyWords), built from OpenSubtitles 2018 data.
+
+The word lists are licensed under Creative Commons Attribution-ShareAlike 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/). Changes: lowercased with each language's
+own casing rules, filtered to letters, contractions rebuilt (English), English noise removed
+(Turkish). Regenerate with tools/build_dict.py.

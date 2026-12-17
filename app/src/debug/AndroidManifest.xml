@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- debug builds only: decodes a WAV file with the voice model (see VoiceProbe) -->
+        <receiver
+            android:name=".bench.VoiceProbe"
+            android:exported="true" />
+    </application>
+</manifest>
