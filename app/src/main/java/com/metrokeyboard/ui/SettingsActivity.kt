@@ -178,6 +178,11 @@ class SettingsActivity : Activity() {
             }
         }
 
+        if (Prefs.languages(prefs).size > 1) {
+            toggle("type in both languages at once", prefs.getBoolean(Prefs.BOTH_LANGUAGES, false)) { prefs.edit().putBoolean(Prefs.BOTH_LANGUAGES, it).apply() }
+            text("words of every language above are suggested and flowed together, so you can write türkçe with English words in it without switching. the keys, the capitals and the words learned still follow the language on the space bar.", 13f, Fonts.regular(this), top = 4, color = (fg and 0x00FFFFFF) or 0x99000000.toInt())
+        }
+
         header("typing")
         toggle("word flow (shape writing)", prefs.getBoolean(Prefs.WORD_FLOW, true)) { prefs.edit().putBoolean(Prefs.WORD_FLOW, it).apply() }
         toggle("show text suggestions", prefs.getBoolean(Prefs.SUGGESTIONS, true)) { prefs.edit().putBoolean(Prefs.SUGGESTIONS, it).apply() }

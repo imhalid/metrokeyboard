@@ -15,9 +15,51 @@ data class SuggestResult(
     val autoCorrection: String?,
     /** ordered candidates, already in the typed word's case */
     val candidates: List<String>,
+    /** each candidate's rank, in the same order; used to merge the languages being typed at once */
+    val ranks: List<Float> = emptyList(),
 ) {
     companion object {
         val EMPTY = SuggestResult("", false, null, emptyList())
+
+        /**
+         * One suggestion bar out of the same word looked up in every language being typed at once.
+         * Candidates merge on their ranks, which each language measures the same way (how common the
+         * word is in its own list). A word that is a plain word of one language is never corrected
+         * into another's: only a language that knows the word may correct it ("cok" -> "çok").
+         */
+        fun merge(results: List<SuggestResult>, limit: Int): SuggestResult {
+            val usable = results.filter { it.typed.isNotEmpty() }
+            if (usable.size <= 1) return usable.firstOrNull() ?: EMPTY
+            val typedRaw = usable.first().typed
+            val typedIsWord = usable.any { it.typedIsWord }
+            val source = if (typedIsWord) usable.filter { it.typedIsWord } else usable
+            val correction = source
+                .filter { it.autoCorrection != null }
+                .maxByOrNull { it.ranks.firstOrNull() ?: Float.NEGATIVE_INFINITY }
+                ?.autoCorrection
+
+            // the best rank wins for a word more than one language offers
+            val best = LinkedHashMap<String, Float>()
+            for (r in usable) r.candidates.forEachIndexed { i, w ->
+                val rank = r.ranks.getOrNull(i) ?: 0f
+                best[w] = best[w]?.coerceAtLeast(rank) ?: rank
+            }
+            val head = when {
+                correction != null -> listOf(correction, typedRaw)
+                typedIsWord -> listOf(source.first { it.typedIsWord }.candidates.firstOrNull() ?: typedRaw)
+                else -> listOf(typedRaw)
+            }
+            val out = ArrayList<String>(limit)
+            val ranks = ArrayList<Float>(limit)
+            fun add(w: String) {
+                if (w in out || out.size >= limit) return
+                out += w
+                ranks += best[w] ?: 0f
+            }
+            head.forEach { add(it) }
+            best.entries.sortedByDescending { it.value }.forEach { add(it.key) }
+            return SuggestResult(typedRaw, typedIsWord, correction, out, ranks)
+        }
     }
 }
 
@@ -79,31 +121,35 @@ class Suggester(
         val correction = if (allowAutoCorrect) pickAutoCorrection(typed, inDict, ordered) else null
 
         val out = ArrayList<String>()
+        val ranks = ArrayList<Float>()
         // "nasil" next to "nasıl" is noise: one spelling per word, the first (best ranked) one wins
         // (spellings of the typed word itself are always kept: "cok" must still offer "çok")
         val folded = HashSet<String>()
         val typedFold = fold(typed)
-        fun push(w: String) {
+        fun push(w: String, rank: Float) {
             val shaped = applyCase(typedRaw, dict.display(w))
             if (shaped in out || out.size >= limit) return
             val f = fold(w)
             if (f != typedFold && !folded.add(f)) return
             out += shaped
+            ranks += rank
         }
+        val typedRank = rankOf(typed, 0f)
         if (correction != null) {
-            push(correction)
-            if (typedRaw !in out) out += typedRaw
+            push(correction, ordered.firstOrNull { it.word == correction }?.rank ?: rankOf(correction, 0f))
+            if (typedRaw !in out) { out += typedRaw; ranks += typedRank }
         } else if (inDict) {
-            push(typed)
+            push(typed, typedRank)
         } else {
             out += typedRaw
+            ranks += typedRank
         }
-        for (c in ordered) push(c.word)
-        return result(typedRaw, inDict, correction, out)
+        for (c in ordered) push(c.word, c.rank)
+        return result(typedRaw, inDict, correction, out, ranks)
     }
 
-    private fun result(typedRaw: String, inDict: Boolean, correction: String?, out: List<String>) =
-        SuggestResult(typedRaw, inDict, correction?.let { applyCase(typedRaw, dict.display(it)) }, out)
+    private fun result(typedRaw: String, inDict: Boolean, correction: String?, out: List<String>, ranks: List<Float> = emptyList()) =
+        SuggestResult(typedRaw, inDict, correction?.let { applyCase(typedRaw, dict.display(it)) }, out, ranks)
 
     private fun pickAutoCorrection(typed: String, inDict: Boolean, ordered: List<Candidate>): String? {
         if (history?.isProtected(typed) == true) return null

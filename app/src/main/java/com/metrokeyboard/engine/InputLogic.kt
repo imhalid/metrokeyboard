@@ -138,6 +138,12 @@ class InputLogic(editor: TextSink) {
 
     var listener: Listener? = null
     var suggester: Suggester? = null
+    /**
+     * The other languages being typed at the same time, looked up beside [suggester] so words of
+     * both come up without switching the keyboard. The layout, the case and what is learned still
+     * follow [suggester]: only one alphabet can be on the keys.
+     */
+    var extraSuggesters: List<Suggester> = emptyList()
     var decoder: GestureDecoder? = null
     var history: UserHistory? = null
     /** the user's text shortcuts, read only */
@@ -162,6 +168,12 @@ class InputLogic(editor: TextSink) {
     private var flowPending: String? = null
     /** the composing word was resumed by backspacing into it: it was counted when it was first finished */
     private var composingResumed = false
+    /**
+     * The word became composing because the cursor was put at its end (the user tapped there), not
+     * because it is being typed: it gets suggestions, but space never corrects it by itself — a word
+     * written earlier and left alone is the user's. Typing a letter into it clears this.
+     */
+    private var composingTapped = false
     /** letters typed in a field without suggestions (they are committed one by one, never composing) */
     private var rawRun = 0
     private var rawHasLetter = false
@@ -233,8 +245,12 @@ class InputLogic(editor: TextSink) {
         refreshStrip()
     }
 
-    /** the cursor moved by itself (user tapped elsewhere): forget everything about the current word */
-    fun onCursorMovedExternally() {
+    /**
+     * The cursor moved by itself (the user tapped elsewhere): forget everything about the current word.
+     * @param resume the move was the user's own: a word now ending at the cursor becomes the composing
+     *   word again, so tapping after a word offers corrections for it ([resumeComposingAtCursor]).
+     */
+    fun onCursorMovedExternally(resume: Boolean = false) {
         // the word being typed stays in the text as it is: it is finished
         settleFlow()
         if (composing.isNotEmpty() && !composingIsGesture) {
@@ -245,6 +261,11 @@ class InputLogic(editor: TextSink) {
         if (composing.isNotEmpty()) sink.finishComposing()
         resetState()
         lastCommittedWord = previousWord()
+        if (resume) {
+            sink.beginBatch()
+            resumeComposingAtCursor(tapped = true)
+            sink.endBatch()
+        }
         updateAutoShift()
         refreshStrip()
     }
@@ -253,6 +274,7 @@ class InputLogic(editor: TextSink) {
         sink.forget()
         flowPending = null
         composingResumed = false
+        composingTapped = false
         rawRun = 0
         rawHasLetter = false
         t9Nexts = 0
@@ -270,6 +292,27 @@ class InputLogic(editor: TextSink) {
         gestureAlternatives = emptyList()
         lastCorrection = null
         autoSpaced = false
+    }
+
+    /** the same word looked up in every language being typed (see [extraSuggesters]) */
+    private fun suggestAll(s: Suggester, typed: String, limit: Int = 8, allow: Boolean = true): SuggestResult {
+        val extra = extraSuggesters
+        val mine = s.suggest(typed, limit, allow)
+        if (extra.isEmpty()) return mine
+        return SuggestResult.merge(listOf(mine) + extra.map { it.suggest(typed, limit, allow) }, limit)
+    }
+
+    /**
+     * [w] is a plain word of one of the other languages being typed. Such a word is left exactly as
+     * it is: never autocorrected into this language's nearest word, never rewritten by tinyfix, and
+     * never learned here as if it were a new word of this language.
+     */
+    private fun isOtherLanguageWord(w: String): Boolean {
+        if (w.isEmpty()) return false
+        return extraSuggesters.any {
+            val lower = it.dict.lower(w)
+            it.dict.contains(lower) || it.history?.isLearned(lower) == true
+        }
     }
 
     private val suggestionsOn get() = settings.suggestions && field.suggestions
@@ -331,6 +374,8 @@ class InputLogic(editor: TextSink) {
                 sink.commit(" ")
             }
             autoSpaced = false
+            // typing into a tapped word makes it a word being written again
+            composingTapped = false
             val out = if (shift != ShiftState.OFF && caseable) c.uppercase(locale) else c
             composing.append(out)
             if (suggestionsOn) sink.setComposing(composing.toString()) else {
@@ -512,8 +557,12 @@ class InputLogic(editor: TextSink) {
         }
     }
 
-    /** after deleting into a word, make it the composing word again so it gets suggestions */
-    private fun resumeComposingAtCursor() {
+    /**
+     * After deleting into a word, or tapping at its end, make it the composing word again so it gets
+     * suggestions. Only a word that ends exactly at the cursor: resuming one the cursor sits inside
+     * would drag the cursor to its end.
+     */
+    private fun resumeComposingAtCursor(tapped: Boolean = false) {
         if (!suggestionsOn || sink.hasSelection()) return
         val before = sink.textBefore(MAX_WORD)
         var start = before.length
@@ -528,6 +577,7 @@ class InputLogic(editor: TextSink) {
         composing.setLength(0)
         composing.append(word)
         composingResumed = true
+        composingTapped = tapped
         lastCommittedWord = previousWordBefore(before.substring(0, start))
     }
 
@@ -727,8 +777,10 @@ class InputLogic(editor: TextSink) {
             val before = sink.textBefore(1)
             if (before.isNotEmpty() && before[0] != ' ' && before[0] != '\n') sink.commit(" ")
         }
-        sink.commit(if (field.spaceAfterPick) "$word " else word)
-        autoSpaced = field.spaceAfterPick
+        // a word fixed by tapping into the text keeps the space that already follows it
+        val addSpace = field.spaceAfterPick && !composingTapped
+        sink.commit(if (addSpace) "$word " else word)
+        autoSpaced = addSpace
         composing.setLength(0)
         t9Digits.setLength(0)
         t9Result = null
@@ -741,11 +793,12 @@ class InputLogic(editor: TextSink) {
             // the pick's tap stands for the space it inserts (without that space it is one key more)
             else -> count {
                 add(TypingStats.Stat.WORDS_SUGGESTED, 1)
-                add(TypingStats.Stat.SAVED_SUGGESTION, maxOf(0, word.length - typed.length - if (field.spaceAfterPick) 0 else 1).toLong())
+                add(TypingStats.Stat.SAVED_SUGGESTION, maxOf(0, word.length - typed.length - if (addSpace) 0 else 1).toLong())
                 add(TypingStats.Stat.CHARS, word.length.toLong())
             }
         }
         composingResumed = false
+        composingTapped = false
         val lower = dictLower(word)
         if (item.literal && typed.isNotEmpty()) learn(lower)
         recorder?.recordWord(lower, lastCommittedWord)
@@ -782,7 +835,11 @@ class InputLogic(editor: TextSink) {
         val win = if (tinyfixOn && !wasT9) wordWindow(typed) else null
         var spanFixes: List<TurkishAutocorrect.Fix> = emptyList()
         var valid = false
-        if (autoCorrect && autoCorrectOn && !wasT9 && !isTrigger(typed)) {
+        // a word only tapped into is left as it is: the user wrote it and moved on
+        if (autoCorrect && autoCorrectOn && !wasT9 && !composingTapped && !isTrigger(typed) && isOtherLanguageWord(typed)) {
+            // a word of the other language being typed: it is already spelled right, in its own language
+            valid = true
+        } else if (autoCorrect && autoCorrectOn && !wasT9 && !composingTapped && !isTrigger(typed)) {
             val r = win?.let { tinyfix?.wordResult(it.text, it.wordStart, settings.sentenceRules) }
             if (r != null) {
                 spanFixes = r.fixes.filter { usable(it, win.text) }
@@ -793,7 +850,7 @@ class InputLogic(editor: TextSink) {
             if (spanFixes.isEmpty() && !valid && (win == null || r != null)) {
                 // reuse what the suggestion bar already computed for this exact word
                 val cached = lastResult?.takeIf { it.typed == typed && lastResultAllowed }
-                val res = cached ?: suggester?.suggest(typed)
+                val res = cached ?: suggester?.let { suggestAll(it, typed) }
                 if (res?.autoCorrection != null) final = res.autoCorrection
             }
         } else if (win != null) {
@@ -836,7 +893,8 @@ class InputLogic(editor: TextSink) {
             val h = recorder
             if (h != null && settings.learnWords && field.suggestions) {
                 h.recordWord(lower, lastCommittedWord)
-                val known = suggester?.dict?.contains(lower) == true || h.isLearned(lower) || valid
+                val known = suggester?.dict?.contains(lower) == true || h.isLearned(lower) || valid ||
+                    isOtherLanguageWord(lower)
                 if (!known && final == typed && h.count(lower) >= LEARN_AFTER) learn(lower)
             }
             lastCommittedWord = lower
@@ -931,14 +989,14 @@ class InputLogic(editor: TextSink) {
         val ctx = if (tinyfixOn) stripContext(typed) else null
         val bg = background
         if (bg == null) {
-            showResult(l, withTinyfix(s.suggest(typed, limit = 8, allowAutoCorrect = allow), ctx, allow), allow, chip)
+            showResult(l, withTinyfix(suggestAll(s, typed, 8, allow), ctx, allow), allow, chip)
             return
         }
         // the dictionary search runs off the UI thread; only the newest request is shown
         val seq = stripSeq
         bg.run {
             if (seq != stripSeq) return@run   // already outdated by a newer key press
-            val res = withTinyfix(s.suggest(typed, limit = 8, allowAutoCorrect = allow), ctx, allow)
+            val res = withTinyfix(suggestAll(s, typed, 8, allow), ctx, allow)
             bg.post { if (seq == stripSeq && composing.toString() == typed) showResult(l, res, allow, chip) }
         }
     }
@@ -1186,6 +1244,8 @@ class InputLogic(editor: TextSink) {
         val tf = tinyfix ?: return res
         val typed = res.typed
         if (ctx == null || typed.isEmpty()) return res
+        // a plain word of the other language being typed is not a Turkish word to fix
+        if (isOtherLanguageWord(typed)) return res
         val window = ctx + typed
         // flags (a fuzzy search) only for a dead end: no dictionary word starts with what is typed so far
         val lowerTyped = Turkish.lowerTr(typed)

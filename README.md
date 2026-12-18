@@ -23,6 +23,17 @@ to Kotlin.
   `gunaydin` → `günaydın`), completions, next-word predictions learned from your typing,
   backspace right after a correction undoes it (and the word is left alone afterwards),
   new words are learned (tap the plain word in the bar, or type it twice).
+  Put the cursor at the end of a word written earlier and it is offered corrections again: the text
+  only changes when you pick one, and space never corrects a word you wrote and left (type a letter
+  into it and it counts as a word being written again).
+- **Both languages at once** (settings → *type in both languages at once*, with more than one
+  language chosen): the words of every chosen language are suggested, autocorrected and flowed
+  together, so you can write türkçe with English words in it without switching. Each language
+  ranks a word by how common it is in its own list and the bars are merged on that, so the better
+  word wins whichever language it comes from. A plain word of one language is never corrected into
+  another's, by the dictionary or by tinyfix, and is not learned as a new word. The keys, the
+  capitals and the words learned still follow the language on the space bar: only one alphabet
+  fits on the keys.
 - **Turkish spelling rules (tinyfix)**: in Türkçe, [tinyfix-tr](https://github.com/imhalid/tinyfix-tr)
   (ported to Kotlin, offline) decides first at each space: apostrophes on names (`ankaraya` →
   `Ankara'ya`), joined and split words (`hiç bir` → `hiçbir`, `masa da` → `masada`,

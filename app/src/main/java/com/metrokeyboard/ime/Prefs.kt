@@ -32,6 +32,7 @@ object Prefs {
     const val STATS = "typing_stats"                  // keep typing statistics (counts only), default on
     const val AUTOFILL = "autofill_chips"             // passwords and sign-ins from the autofill service in the bar (Android 11+), default on
     const val MENTIONS = "contact_mentions"           // "@" and a name offers contacts (needs the contacts permission), default on
+    const val BOTH_LANGUAGES = "both_languages"       // suggest in every chosen language at once, default off
     const val SMS_CODES = "sms_codes"                 // one-time codes from text messages in the bar (needs the SMS permission), default on
 
     /** the metro look starts dark like the phone; the channel look starts light like the console menu */

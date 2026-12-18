@@ -105,6 +105,10 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
     private var incognito = false
 
     private var languages: List<String> = listOf("en")
+    /** suggest and flow in every chosen language at once, not only the one on the keys */
+    private var bothLanguages = false
+    /** the flow decoders of the other languages being typed (see [attachExtraLanguages]) */
+    private var extraDecoders: List<GestureDecoder> = emptyList()
     private var lang = "en"
     private var field = FieldKind.TEXT
     private var mode = Mode.ALPHA
@@ -155,6 +159,7 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         s.contextCheck = prefs.getBoolean(Prefs.TINYFIX_CONTEXT, true)
         s.sentenceRules = prefs.getBoolean(Prefs.TINYFIX_SENTENCE, true)
         logic.stats = if (prefs.getBoolean(Prefs.STATS, true)) StatsStore.get(this) else null
+        bothLanguages = prefs.getBoolean(Prefs.BOTH_LANGUAGES, false)
         theme = Prefs.theme(this, prefs)
         // the phone's own data, each behind its setting and permission (held in memory only)
         if (PhoneData.contactsOn(this, prefs)) {
@@ -475,6 +480,8 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
             engineGeometry = g
             logic.suggester?.geometry = g
             logic.decoder?.geometry = g
+            logic.extraSuggesters.forEach { it.geometry = g }
+            extraDecoders.forEach { it.geometry = g }
         }
     }
 
@@ -514,16 +521,42 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
             logic.suggester = null
             logic.decoder = null
             logic.t9 = null
+            logic.extraSuggesters = emptyList()
+            extraDecoders = emptyList()
             Engines.get(this, lang) { if (it === Engines.peek(lang)) attachEngine() }
             return
         }
         updateT9()
-        if (logic.suggester?.dict === b.dict) return
         val g = engineGeometry?.takeIf { it.layout.id == lang } ?: alphaGeometryFallback()
-        logic.suggester = Suggester(b.dict, g, b.history)
-        logic.decoder = g?.let { GestureDecoder(b.dict, it, b.history) }
-        logic.history = b.history
-        logic.locale = b.dict.locale
+        if (logic.suggester?.dict !== b.dict) {
+            logic.suggester = Suggester(b.dict, g, b.history)
+            logic.decoder = g?.let { GestureDecoder(b.dict, it, b.history) }
+            logic.history = b.history
+            logic.locale = b.dict.locale
+        }
+        attachExtraLanguages(g)
+    }
+
+    /**
+     * The other chosen languages, looked up beside the one on the keys ([Prefs.BOTH_LANGUAGES]), so
+     * English words come up while typing Turkish without switching. They measure key proximity on
+     * the layout actually on screen. The engines are kept between fields: building one walks the
+     * whole dictionary.
+     */
+    private fun attachExtraLanguages(g: KeyboardGeometry?) {
+        val others = if (bothLanguages) languages.filter { it != lang } else emptyList()
+        val bundles = others.mapNotNull { l ->
+            // not loaded yet: load it and come back (loading one already in hand calls back at once,
+            // and then peek finds it, so this cannot go round for ever)
+            Engines.peek(l) ?: null.also { Engines.get(this, l) { attachEngine() } }
+        }
+        if (logic.extraSuggesters.map { it.dict } == bundles.map { it.dict }) {
+            logic.extraSuggesters.forEach { it.geometry = g }
+            if (g != null) extraDecoders.forEach { it.geometry = g }
+            return
+        }
+        logic.extraSuggesters = bundles.map { Suggester(it.dict, g, it.history) }
+        extraDecoders = if (g == null) emptyList() else bundles.map { GestureDecoder(it.dict, g, it.history) }
     }
 
     /** tinyfix for Turkish (with the context model while its setting is on); the dictionary alone until it is loaded */
@@ -560,6 +593,8 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         currentInputConnection?.finishComposingText()
         engineGeometry = null
         logic.suggester = null
+        logic.extraSuggesters = emptyList()
+        extraDecoders = emptyList()
         rebuildLayout()
         attachEngine()
         logic.onCursorMovedExternally()
@@ -602,14 +637,19 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         val dec = logic.decoder ?: return
         val g = keyboard.geometry ?: return
         if (!g.layout.isAlphabetic) return
-        dec.geometry = g
+        val decoders = listOf(dec) + extraDecoders
+        for (d in decoders) d.geometry = g
         // how far the finger went, on this screen (for the statistics)
         val dm = resources.displayMetrics
         val traceUm = TypingStats.traceMicrometres(xs, ys, count, dm.xdpi, dm.ydpi)
         val seq = ++gestureSeq
         gestureExecutor.execute {
-            val res = runCatching { dec.decode(xs, ys, count, 8) }.getOrDefault(emptyList())
-            val words = res.map { dec.dict.display(it.word) }
+            // every language scores the same trace; the best words of all of them are offered together
+            val scored = decoders.flatMap { d ->
+                runCatching { d.decode(xs, ys, count, 8) }.getOrDefault(emptyList())
+                    .map { d.dict.display(it.word) to it.score }
+            }
+            val words = scored.sortedByDescending { it.second }.map { it.first }.distinct().take(8)
             main.post {
                 if (seq == gestureSeq && words.isNotEmpty()) {
                     lastActionTime = SystemClock.uptimeMillis()
@@ -1100,7 +1140,8 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
             !composing && SystemClock.uptimeMillis() - lastActionTime > 300 && (oldSelStart != newSelStart) -> true
             else -> false
         }
-        if (moved) logic.onCursorMovedExternally()
+        // the user's own cursor move: a word ending where they tapped is offered corrections again
+        if (moved) logic.onCursorMovedExternally(resume = true)
         main.removeCallbacks(typingPause)
         if (newSelStart == newSelEnd) main.postDelayed(typingPause, TYPING_PAUSE_MS)
     }
