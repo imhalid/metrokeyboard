@@ -11,7 +11,8 @@ to Kotlin.
   Windows 10 Mobile colours (charcoal, lighter function keys), the language shown on the space
   bar (swipe it to switch). The cursor is moved from the text editing panel in the bar.
   Enter (in the accent) and backspace (red) light the keys around them: a soft wash and a brighter
-  rim that fade with the distance from the whole edge of the key. A held key lights its neighbours too, fading in and out.
+  rim that fade with the distance from the whole edge of the key. A held key lights its neighbours too: the light fades in, stays a moment after
+  the key is let go, then fades out.
 - **Layouts**: English QWERTY, Turkish Q (ğ ü ş ı i ö ç), two symbol pages (1/2, 2/2), emoji panel
   with categories and recents, phone/number keypad, e-mail (`@`, `.com`) and URL variants.
 - **Word Flow (shape writing)**: slide across the letters; the trace is drawn in the accent colour,
@@ -77,13 +78,38 @@ to Kotlin.
   nothing is counted in password and private fields. Setting *keep typing statistics* (on), *reset
   statistics* on the page.
 - **Personal dictionary** (settings → *personal dictionary*): the learned words per language, with
-  search, delete, add and clear; export / import of all words and shortcuts as a plain text file.
+  search, delete, add and clear; export / import of all words and shortcuts as a plain text file;
+  import of Android's own personal dictionary (its words, and its shortcuts as text shortcuts).
+- **From your phone** (settings → *from your phone*), each with its own switch:
+  - *passwords and sign-ins from autofill* (Android 11+): the autofill service in use (Samsung Pass,
+    Google, Bitwarden …) puts its sign-in chips in the bar. They are drawn by the service; the keyboard
+    never sees what is in them, a tap fills the field.
+  - *contacts with @*: type `@` at the start of a word (and a name, or nothing yet) and the bar lists
+    matching contacts (Turkish letters folded: `@sukru` finds Şükrü); a tap replaces `@name` with
+    `Name (number)`. `@` typed from the symbols goes straight back to the letters. The name after `@`
+    is never autocorrected; `ali@mail` stays an address. Plain text fields only (contacts permission).
+  - *codes from text messages*: the one-time code of a message from the last 10 minutes shows as a
+    chip in the bar; a tap types it (SMS permission).
+  Contacts and messages are read into memory only: never written to a file, backed up or sent.
 
 ## Build and install
 
+The same code builds two apps that differ only in their look (product flavors, `Skin.CHANNEL`):
+
+- **metro** (`com.metrokeyboard`): the Windows Phone keyboard described above.
+- **channel** (`com.metrokeyboard.channel`, *Channel Keyboard*): the same keyboard in a bright
+  console-menu style: pinstriped silver background, rounded tiles with grey frames and an accent
+  pointer ring on the held key, and a curved bottom bar whose raised ends carry the symbols and
+  enter keys as round buttons. It starts in the light theme with a sky-blue accent. Its drawing
+  vocabulary is `ui/ChannelArt.kt`.
+
+Both can be installed side by side.
+
 ```bash
-./gradlew :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleMetroDebug
+adb install -r app/build/outputs/apk/metro/debug/app-metro-debug.apk
+./gradlew :app:assembleChannelDebug
+adb install -r app/build/outputs/apk/channel/debug/app-channel-debug.apk
 ```
 
 The APK is for 64-bit ARM phones only (`arm64-v8a`; voice typing's native code). On an x86_64
@@ -97,7 +123,7 @@ Open **Metro Keyboard** from the launcher, tap *enable the keyboard*, then *choo
 ## Tests
 
 ```bash
-./gradlew :app:testDebugUnitTest          # engine: autocorrect, Word Flow decoding, typing logic
+./gradlew :app:testMetroDebugUnitTest     # engine: autocorrect, Word Flow decoding, typing logic
 python3 tools/device_test.py --shots shots # end-to-end on a device/emulator via adb
 ```
 

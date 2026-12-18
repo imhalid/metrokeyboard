@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -30,7 +33,11 @@ import java.util.Locale
  */
 class StatsActivity : MetroPage() {
     override val pageTitle = "statistics"
+    // the sections bring their own cards
+    override val channelLeadCard = false
     private lateinit var body: LinearLayout
+    /** where a section's rows go: [body], or in the channel look the section's card */
+    private lateinit var into: LinearLayout
     private val locale: Locale get() = resources.configuration.locales[0]
 
     override fun buildPage() {
@@ -49,17 +56,19 @@ class StatsActivity : MetroPage() {
 
     private fun render() {
         body.removeAllViews()
+        into = body
         val s = StatsStore.get(this)
         val t = s.total
         val today = s.day(s.today())
 
         if (!prefs.getBoolean(Prefs.STATS, true)) {
-            line("statistics are off: turn on “keep typing statistics” in settings to count again.", 15f, Fonts.regular(this), top = 8, color = theme.accent)
+            line("statistics are off: turn on “keep typing statistics” in settings to count again.", 15f, Fonts.regular(this), top = 8, color = accentText)
+                .apply { if (Skin.CHANNEL) inset() }
         }
         line(
             (if (s.since >= 0) "since ${date(s.since)} · " else "") + "today: ${count(today.words)} words, ${count(today.saved)} keystrokes saved",
             15f, Fonts.regular(this), top = 4, color = theme.subText,
-        )
+        ).apply { if (Skin.CHANNEL) inset() }
 
         section("words", count(t.words), "finished words, each counted once, by the way it went in")
         row("typed letter by letter", t[Stat.WORDS_TAPPED])
@@ -109,8 +118,8 @@ class StatsActivity : MetroPage() {
 
         header("last 30 days", body)
         val days = s.lastDays()
-        body.addView(
-            DayBars(this, days.map { it.second.words }.toLongArray(), theme.accent, theme.subText, date(days.first().first), "today", locale),
+        into.addView(
+            DayBars(this, days.map { it.second.words }.toLongArray(), theme.accent, theme.subText, date(days.first().first), "today", locale, theme),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (150 * dp).toInt()).apply { topMargin = (10 * dp).toInt() },
         )
         line("words per day", 13f, Fonts.regular(this), top = 4, color = theme.subText)
@@ -131,16 +140,28 @@ class StatsActivity : MetroPage() {
     // ------------------------------------------------------------------ building blocks
 
     private fun line(s: String, sp: Float, tf: android.graphics.Typeface, top: Int = 0, color: Int = fg): TextView =
-        text(s, sp, tf, top = top, color = color, parent = body)
+        text(s, sp, tf, top = top, color = color, parent = into)
 
-    private fun header(s: String, parent: LinearLayout) = text(s, 32f, Fonts.light(this), top = 28, color = theme.accent, parent = parent)
+    private fun header(s: String, parent: LinearLayout): TextView {
+        if (Skin.CHANNEL) {
+            // a caption and a card in the page body; the section's rows go into the card
+            val (title, card) = ChannelUi.section(this, parent, theme, dp, s)
+            into = card
+            return title
+        }
+        return text(s, 32f, Fonts.light(this), top = 28, color = theme.accent, parent = parent)
+    }
 
     /** a section: its name, the big number, what the number is */
     private fun section(name: String, big: String, meaning: String) {
         header(name, body)
-        line(big, 64f, Fonts.light(this), top = 2, color = theme.accent).apply { setSingleLine() }
+        if (Skin.CHANNEL) line(big, 42f, Fonts.light(this), top = 6, color = accentText).apply { setSingleLine() }
+        else line(big, 64f, Fonts.light(this), top = 2, color = theme.accent).apply { setSingleLine() }
         line(meaning, 13f, Fonts.regular(this), top = 4, color = theme.subText)
     }
+
+    /** channel look: lines outside the cards line up with the captions */
+    private fun TextView.inset() = setPadding((8 * dp).toInt(), 0, (8 * dp).toInt(), 0)
 
     private fun row(label: String, value: Long) = row(label, count(value))
 
@@ -158,16 +179,24 @@ class StatsActivity : MetroPage() {
             typeface = Fonts.semilight(this@StatsActivity)
             setTextColor(fg)
         })
-        body.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * dp).toInt() })
+        if (Skin.CHANNEL) {
+            // a hairline over each row, the label and value a size smaller
+            ChannelUi.divider(this, into, theme, dp)
+            (r.getChildAt(0) as TextView).setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            (r.getChildAt(1) as TextView).setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            r.minimumHeight = (40 * dp).toInt()
+        }
+        into.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * dp).toInt() })
     }
 
     private fun milestone(s: TypingStats, m: Milestone) {
         val on = s.reachedOn(m.id)
-        line(m.title, 22f, Fonts.semilight(this), top = 16, color = if (on != null) theme.accent else fg)
-        line(m.description, 15f, Fonts.regular(this), top = 2, color = theme.subText)
-        body.addView(
-            Meter(this, m.progress(s), theme.accent, theme.subText),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (6 * dp).toInt()).apply { topMargin = (6 * dp).toInt() },
+        line(m.title, if (Skin.CHANNEL) 17f else 22f, if (Skin.CHANNEL) Fonts.regular(this) else Fonts.semilight(this), top = 16,
+            color = if (on != null) accentText else fg)
+        line(m.description, if (Skin.CHANNEL) 14f else 15f, Fonts.regular(this), top = 2, color = theme.subText)
+        into.addView(
+            Meter(this, m.progress(s), theme.accent, theme.subText, theme),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ((if (Skin.CHANNEL) 12 else 6) * dp).toInt()).apply { topMargin = ((if (Skin.CHANNEL) 8 else 6) * dp).toInt() },
         )
         val status = if (on != null) "reached ${date(on)}" else "${value(m, minOf(m.value(s), m.target))} of ${value(m, m.target)}"
         line(status, 13f, Fonts.regular(this), top = 4, color = theme.subText)
@@ -188,9 +217,10 @@ class StatsActivity : MetroPage() {
             gravity = Gravity.CENTER
             minHeight = (48 * dp).toInt()
             background = android.graphics.drawable.GradientDrawable().apply { setStroke((2 * dp).toInt(), fg); setColor(0) }
+            if (Skin.CHANNEL) ChannelUi.styleButton(this, theme, dp)
             setOnClickListener { confirmReset() }
         }
-        body.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (16 * dp).toInt() })
+        into.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (16 * dp).toInt() })
     }
 
     private fun confirmReset() {
@@ -207,13 +237,41 @@ class StatsActivity : MetroPage() {
     }
 }
 
-/** A thin flat progress bar: the track in the secondary colour, the done part in the accent. */
+/**
+ * A thin flat progress bar: the track in the secondary colour, the done part in the accent. In the
+ * channel look a capsule: a framed, sunken silver track and a glossy accent fill ([theme] colours it).
+ */
 @SuppressLint("ViewConstructor")
-class Meter(ctx: Context, private val fraction: Float, private val accent: Int, track: Int) : View(ctx) {
+class Meter(ctx: Context, private val fraction: Float, private val accent: Int, track: Int, private val theme: MetroTheme? = null) : View(ctx) {
     private val trackPaint = Paint().apply { color = (track and 0x00FFFFFF) or 0x55000000 }
     private val fill = Paint().apply { color = accent }
+    private val soft = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val box = RectF()
+
+    private fun drawChannel(c: Canvas) {
+        val t = theme ?: MetroTheme.create(false, accent)
+        val dp = resources.displayMetrics.density
+        val h = height.toFloat()
+        val r = h / 2
+        box.set(0f, 0f, width.toFloat(), h)
+        soft.shader = null
+        soft.color = ChannelArt.frame(t)
+        c.drawRoundRect(box, r, r, soft)
+        box.inset(1f * dp, 1f * dp)
+        soft.shader = LinearGradient(0f, box.top, 0f, box.bottom, ChannelArt.barBottom(t), ChannelArt.barTop(t), Shader.TileMode.CLAMP)
+        c.drawRoundRect(box, r - dp, r - dp, soft)
+        val f = fraction.coerceIn(0f, 1f)
+        if (f <= 0f) return
+        // at least a round cap's width, so a little progress still reads as a capsule
+        box.right = box.left + maxOf(box.height(), box.width() * f)
+        soft.shader = LinearGradient(0f, box.top, 0f, box.bottom,
+            ChannelArt.mix(accent, 0xFFFFFFFF.toInt(), 0.35f), accent, Shader.TileMode.CLAMP)
+        c.drawRoundRect(box, r - dp, r - dp, soft)
+        soft.shader = null
+    }
 
     override fun onDraw(c: Canvas) {
+        if (Skin.CHANNEL) { drawChannel(c); return }
         c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), trackPaint)
         c.drawRect(0f, 0f, width * fraction.coerceIn(0f, 1f), height.toFloat(), fill)
     }
@@ -232,6 +290,8 @@ class DayBars(
     private val firstLabel: String,
     private val lastLabel: String,
     private val locale: Locale,
+    /** the channel look's colours; with Skin.CHANNEL the bars are rounded capsules */
+    private val theme: MetroTheme? = null,
 ) : View(ctx) {
     private val dp = resources.displayMetrics.density
     private val bar = Paint().apply { color = accent }
@@ -260,7 +320,9 @@ class DayBars(
         val n = values.size
         val gap = 2 * dp
         val w = (width - gap * (n - 1)) / n
-        for (i in 0 until n) {
+        if (Skin.CHANNEL) {
+            drawChannelBars(c, max, top, bottom, w, gap)
+        } else for (i in 0 until n) {
             val x = i * (w + gap)
             val v = values[i]
             if (v <= 0 || max <= 0) {
@@ -274,5 +336,34 @@ class DayBars(
         c.drawText(firstLabel, 0f, y, label)
         label.textAlign = Paint.Align.RIGHT
         c.drawText(lastLabel, width.toFloat(), y, label)
+    }
+
+    private val round = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val box = RectF()
+
+    /** the channel bars: glossy accent capsules on a framed baseline groove, empty days as small dots */
+    private fun drawChannelBars(c: Canvas, max: Long, top: Float, bottom: Float, w: Float, gap: Float) {
+        val t = theme ?: MetroTheme.create(false, accent)
+        val r = minOf(w / 2, 4 * dp)
+        round.shader = null
+        round.color = ChannelArt.withAlpha(ChannelArt.frame(t), 0xA0)
+        box.set(0f, bottom - 1 * dp, width.toFloat(), bottom)
+        c.drawRect(box, round)
+        for (i in values.indices) {
+            val x = i * (w + gap)
+            val v = values[i]
+            if (v <= 0 || max <= 0) {
+                round.shader = null
+                round.color = ChannelArt.frame(t)
+                c.drawCircle(x + w / 2, bottom - 4 * dp, minOf(w / 2, 1.8f * dp), round)
+            } else {
+                val h = maxOf(2 * r, (bottom - 3 * dp - top) * v / max)
+                box.set(x, bottom - 3 * dp - h, x + w, bottom - 3 * dp)
+                round.shader = LinearGradient(box.left, 0f, box.right, 0f,
+                    ChannelArt.mix(accent, 0xFFFFFFFF.toInt(), 0.30f), accent, Shader.TileMode.CLAMP)
+                c.drawRoundRect(box, r, r, round)
+            }
+        }
+        round.shader = null
     }
 }

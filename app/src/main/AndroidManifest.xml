@@ -8,6 +8,10 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- only the settings screen downloads the optional voice models from Hugging Face -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- "@" and a name offers contacts (name and number); read into memory only, never stored -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- the one-time code of a text message that just arrived, offered in the bar; never stored -->
+    <uses-permission android:name="android.permission.READ_SMS" />
 
     <application
         android:allowBackup="true"

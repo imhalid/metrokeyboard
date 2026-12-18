@@ -21,8 +21,10 @@ import com.metrokeyboard.keyboard.KeyType
 import com.metrokeyboard.keyboard.KeyboardGeometry
 import com.metrokeyboard.keyboard.LayoutDef
 import com.metrokeyboard.keyboard.PlacedKey
+import com.metrokeyboard.ui.ChannelArt
 import com.metrokeyboard.ui.Fonts
 import com.metrokeyboard.ui.MetroTheme
+import com.metrokeyboard.ui.Skin
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -34,6 +36,10 @@ enum class EnterIcon { ENTER, SEARCH, GO, SEND, NEXT, DONE }
 /**
  * The Metro keyboard surface: flat rectangular keys with hairline gaps, accent-coloured press
  * feedback, a WP-style accent popup on long press and the Word Flow trace.
+ *
+ * In the channel look ([Skin.CHANNEL]) the same keys are drawn as rounded tiles on a pinstriped
+ * field, held keys get the accent pointer ring, and the row with the space bar sits on the curved
+ * bar with round buttons at its ends (see the `channel*` functions and [ChannelArt]).
  */
 class KeyboardView(context: Context) : View(context) {
 
@@ -167,6 +173,7 @@ class KeyboardView(context: Context) : View(context) {
     // ------------------------------------------------------------------ drawing
 
     override fun onDraw(canvas: Canvas) {
+        if (Skin.CHANNEL) { channelDraw(canvas); return }
         val t = theme
         canvas.drawColor(t.background)
         val g = geometry ?: return
@@ -314,19 +321,31 @@ class KeyboardView(context: Context) : View(context) {
         while (iter.hasNext()) {
             val (k, f) = iter.next()
             val target = if (isLitForNow(k)) 1f else 0f
-            if (target != f.target) { f.target = target; f.lastT = now }
-            val dt = (now - f.lastT).toFloat()
-            f.lastT = now
-            f.level = if (f.level < target) min(target, f.level + dt / FADE_IN_MS)
-                      else max(target, f.level - dt / FADE_OUT_MS)
+            if (stepFade(f, target, now)) running = true
             if (f.level <= 0f && target == 0f) { iter.remove(); continue }
-            if (f.level != target) running = true
             val ls = transientLights.getOrPut(k) { buildLight(k, t.accent, g, t) }
             // ease in-out, so the light neither snaps on nor cuts off
             val e = f.level * f.level * (3f - 2f * f.level)
             drawLight(c, ls, e)
         }
         return running
+    }
+
+    /**
+     * Moves [f] toward [target]: up quickly; once the key goes dark its light stays a while
+     * ([GLOW_HOLD_MS]), like a trace of the touch, then dies away. Returns whether it is still changing.
+     */
+    private fun stepFade(f: Fade, target: Float, now: Long): Boolean {
+        if (target != f.target) {
+            f.target = target
+            f.lastT = if (target == 0f) now + GLOW_HOLD_MS else now
+        }
+        if (now < f.lastT) return true   // still holding after the release
+        val dt = (now - f.lastT).toFloat()
+        f.lastT = now
+        f.level = if (f.level < target) min(target, f.level + dt / FADE_IN_MS)
+                  else max(target, f.level - dt / FADE_OUT_MS)
+        return f.level != target
     }
 
     private fun withAlpha(color: Int, a: Int) = (color and 0x00FFFFFF) or (a.coerceIn(0, 255) shl 24)
@@ -411,6 +430,12 @@ class KeyboardView(context: Context) : View(context) {
         this.color = color
         strokeWidth = 1.5f * dp
         style = Paint.Style.STROKE
+        if (Skin.CHANNEL) {
+            // softer, console-like strokes
+            strokeWidth = 2f * dp
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
     }
 
     private fun drawShift(c: Canvas, cx: Float, cy: Float, h: Float, color: Int) {
@@ -494,7 +519,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun drawIncognito(c: Canvas, cx: Float, cy: Float, h: Float, color: Int) {
         val s = h * 0.13f
         val p = icon(color)
-        p.strokeWidth = 1.2f * dp
+        p.strokeWidth = (if (Skin.CHANNEL) 1.6f else 1.2f) * dp
         // brim and crown
         c.drawLine(cx - s * 1.3f, cy - s * 0.15f, cx + s * 1.3f, cy - s * 0.15f, p)
         p.style = Paint.Style.FILL
@@ -524,6 +549,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawPreview(c: Canvas, k: PlacedKey, t: MetroTheme) {
+        if (Skin.CHANNEL) { channelPreview(c, k, t); return }
         val w = k.width * 1.3f
         val h = k.height * 1.15f
         var left = k.centerX - w / 2f
@@ -541,6 +567,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawPopup(c: Canvas, p: Popup, t: MetroTheme) {
+        if (Skin.CHANNEL) { channelPopup(c, p, t); return }
         keyPaint.color = t.popupBorder
         val bounds = RectF(p.cells.first())
         for (cell in p.cells) bounds.union(cell)
@@ -566,6 +593,7 @@ class KeyboardView(context: Context) : View(context) {
         val now = SystemClock.uptimeMillis()
         val fadeOut = if (trailFadeStart > 0) ((now - trailFadeStart) / TRAIL_FADE_MS.toFloat()).coerceIn(0f, 1f) else 0f
         if (fadeOut >= 1f) { trail = null; return }
+        if (Skin.CHANNEL) { channelTrail(c, tr, t, fadeOut); return }
         trailPaint.color = t.accent
         val base = 7f * dp
         val latest = tr.ts[tr.n - 1]
@@ -577,6 +605,263 @@ class KeyboardView(context: Context) : View(context) {
             trailPaint.alpha = (255 * life).toInt()
             trailPaint.strokeWidth = base * (0.35f + 0.65f * life)
             c.drawLine(tr.xs[i - 1], tr.ys[i - 1], tr.xs[i], tr.ys[i], trailPaint)
+        }
+        overlay?.postInvalidateOnAnimation()
+    }
+
+    // ------------------------------------------------------------------ the channel look
+
+    private val channelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tileRect = RectF()
+    private val popBounds = RectF()
+
+    /** the curved bar under the row with the space bar, worked out once per geometry */
+    private var barGeom: KeyboardGeometry? = null
+    private var barRow = -1
+    private var barFirst: PlacedKey? = null
+    private var barLast: PlacedKey? = null
+    private var barRad = 0f
+    private var barHigh = 0f
+    private var barLow = 0f
+    private var barBottom = 0f
+    private val barOut = Path()
+    private val barEdge = Path()
+
+    private fun channelDraw(c: Canvas) {
+        val t = theme
+        ChannelArt.pinstripe(c, 0f, 0f, width.toFloat(), height.toFloat(), t, dp)
+        val g = geometry ?: return
+        c.save()
+        c.translate(padX, padTop)
+        val running = channelFades(g)
+        val bar = channelBar(g)
+        if (bar) ChannelArt.bar(c, barOut, barEdge, barHigh, barBottom, t, dp)
+        for (k in g.keys) channelKey(c, k, t, bar)
+        c.restore()
+        if (running) postInvalidateOnAnimation()
+    }
+
+    /** held down, or shift while on: the key wears the pointer ring */
+    private fun channelLit(k: PlacedKey) =
+        k in pressed || (k.def.type == KeyType.SHIFT && shift != ShiftState.OFF)
+
+    /**
+     * Steps the ring of every lit key in and out (the metro fades, without the light they throw).
+     * Returns whether a fade is still running.
+     */
+    private fun channelFades(g: KeyboardGeometry): Boolean {
+        val now = SystemClock.uptimeMillis()
+        for (k in pressed) fades.getOrPut(k) { Fade().also { it.lastT = now } }
+        if (shift != ShiftState.OFF) for (k in g.keys) {
+            if (k.def.type == KeyType.SHIFT) fades.getOrPut(k) { Fade().also { it.lastT = now } }
+        }
+        var running = false
+        val iter = fades.entries.iterator()
+        while (iter.hasNext()) {
+            val (k, f) = iter.next()
+            val target = if (channelLit(k)) 1f else 0f
+            if (stepFade(f, target, now)) running = true
+            if (f.level <= 0f && target == 0f) { iter.remove(); continue }
+        }
+        return running
+    }
+
+    /** the eased ring level of [k], 0..1 */
+    private fun channelLevel(k: PlacedKey): Float {
+        val l = fades[k]?.level ?: return 0f
+        return l * l * (3f - 2f * l)
+    }
+
+    /**
+     * Whether the layout's last row holds the space bar (and a key on each side of it): that row sits
+     * on the bar, its first and last keys as round buttons on the raised ends, the rest in the dip.
+     */
+    private fun channelBar(g: KeyboardGeometry): Boolean {
+        if (barGeom === g) return barRow >= 0
+        barGeom = g
+        barRow = -1
+        barFirst = null
+        barLast = null
+        val last = g.layout.rows.lastIndex
+        val row = g.keys.filter { it.row == last }
+        if (row.size < 3 || row.none { it.def.type == KeyType.SPACE }) return false
+        val first = row.first()
+        val end = row.last()
+        if (first.def.type == KeyType.SPACE || end.def.type == KeyType.SPACE) return false
+        val ins = TILE_INSET_DP * dp
+        val rowTop = last * g.rowHeight
+        barRow = last
+        barFirst = first
+        barLast = end
+        // one size for both buttons; a narrow end key may let its button reach a little into the gaps
+        barRad = min(
+            min(first.height, end.height) / 2f - 2f * dp,
+            min(first.width, end.width) / 2f + 1.5f * dp,
+        )
+        barHigh = rowTop + 0.5f * dp
+        barLow = rowTop + max(5f * dp, g.rowHeight * 0.17f)
+        barBottom = g.height + padBottom
+        val dipLeft = row[1].left + ins
+        val dipRight = row[row.size - 2].right - ins
+        // the edge leaves the high ground behind each button and reaches the dip at the first tile
+        val slope = min(min(dipLeft - first.centerX, end.centerX - dipRight), barRad * 1.6f).coerceAtLeast(2f * dp)
+        ChannelArt.barPath(barOut, barEdge, -padX, g.width + padX, barHigh, barLow, barBottom, dipLeft, dipRight, slope)
+        return true
+    }
+
+    private fun channelKey(c: Canvas, k: PlacedKey, t: MetroTheme, bar: Boolean) {
+        val level = channelLevel(k)
+        if (bar && (k === barFirst || k === barLast)) {
+            val cx = k.centerX
+            val cy = k.centerY
+            ChannelArt.roundButton(c, cx, cy, barRad, t, dp, k in pressed)
+            if (level > 0f) {
+                // the pointer halo around the whole button
+                channelPaint.style = Paint.Style.STROKE
+                channelPaint.shader = null
+                channelPaint.color = ChannelArt.withAlpha(t.accent, (64 * level).toInt())
+                channelPaint.strokeWidth = 5f * dp
+                c.drawCircle(cx, cy, barRad + 1.5f * dp, channelPaint)
+                channelPaint.color = ChannelArt.withAlpha(t.accent, (255 * level).toInt())
+                channelPaint.strokeWidth = 2.4f * dp
+                c.drawCircle(cx, cy, barRad + 0.6f * dp, channelPaint)
+            }
+            channelLabel(c, k, t, cx, cy, k.height, barRad * 1.35f)
+            return
+        }
+        val ins = TILE_INSET_DP * dp
+        tileRect.set(k.left + ins, k.top + ins, k.right - ins, k.bottom - ins)
+        if (bar && k.row == barRow) tileRect.top = max(tileRect.top, barLow + DIP_MARGIN_DP * dp)
+        val base = if (k.def.isFunctional) t.functionKey else t.letterKey
+        val face = if (level > 0f) ChannelArt.mix(base, ChannelArt.pressedFace(t, base), level) else base
+        ChannelArt.tile(c, tileRect, face, t, dp, highlight = level)
+        channelLabel(c, k, t, tileRect.centerX(), tileRect.centerY(), k.height, tileRect.width() - 6f * dp)
+    }
+
+    /** a key's label or icon at (cx, cy); [h] sizes it as the key height does, text fits in [maxW] */
+    private fun channelLabel(c: Canvas, k: PlacedKey, t: MetroTheme, cx: Float, cy: Float, h: Float, maxW: Float) {
+        val fg = t.text
+        when (k.def.type) {
+            KeyType.SHIFT -> drawShift(c, cx, cy, h, if (shift != ShiftState.OFF) t.accent else fg)
+            KeyType.BACKSPACE -> drawBackspace(c, cx, cy, h, CHANNEL_DELETE)
+            KeyType.ENTER -> drawEnter(c, cx, cy, h, t.accent)
+            KeyType.EMOJI -> drawSmiley(c, cx, cy, h, fg)
+            KeyType.SPACE -> {
+                if (k.def.label.isNotEmpty()) channelText(c, k.def.label, cx, cy, h * 0.25f, maxW, t.subText)
+                if (incognito) drawIncognito(c, k.right - h * 0.42f, cy, h, t.subText)
+            }
+            KeyType.T9 -> {
+                val letters = if (shift != ShiftState.OFF) k.def.label.uppercase(locale) else k.def.label
+                channelText(c, letters, cx, cy + h * 0.04f, h * 0.30f, maxW, fg)
+                textPaint.textAlign = Paint.Align.LEFT
+                drawLabel(c, k.def.output, k.left + h * 0.14f, k.top + h * 0.22f, h * 0.19f, t.subText, Fonts.regular(context))
+                textPaint.textAlign = Paint.Align.CENTER
+            }
+            else -> {
+                val label = labelFor(k.def)
+                val size = if (label.length == 1) h * 0.38f else h * 0.25f
+                channelText(c, label, cx, cy, size, maxW, fg)
+            }
+        }
+    }
+
+    /** a centred label, shrunk to fit [maxW] */
+    private fun channelText(c: Canvas, s: String, cx: Float, cy: Float, size: Float, maxW: Float, color: Int) {
+        val tf = Fonts.regular(context)
+        textPaint.typeface = tf
+        textPaint.textSize = size
+        val w = textPaint.measureText(s)
+        val fit = if (maxW > 0f && w > maxW) size * maxW / w else size
+        drawLabel(c, s, cx, cy, fit, color, tf)
+    }
+
+    /** the key preview: a tall white tile over the key with a small tail pointing down at it */
+    private fun channelPreview(c: Canvas, k: PlacedKey, t: MetroTheme) {
+        val w = k.width * 1.3f
+        var left = k.centerX - w / 2f
+        left = left.coerceIn(-padX, (geometry?.width ?: width.toFloat()) + padX - w)
+        val tail = 6f * dp
+        val tip = k.top - 1f * dp
+        val bottom = tip - tail
+        // over the top row the bubble shrinks to the room the overlay has above it (the bar), so its
+        // frame and shadow are never cut off by the window's top edge
+        val room = bottom + padTop + overlayOffset() - 2f * dp
+        val h = min(k.height * 1.25f, max(room, k.height * 0.8f))
+        rect.set(left, bottom - h, left + w, bottom)
+        val radius = ChannelArt.tileRadius(h, dp)
+        val face = t.letterKey
+        ChannelArt.tile(c, rect, face, t, dp, radius = radius)
+        // the tail: framed sides, its face covering the tile's frame where they join
+        val tw = 5f * dp
+        // a narrow key (Turkish Q on a small phone) leaves no straight edge: the tail goes to the middle
+        val lo = left + radius + tw
+        val hi = left + w - radius - tw
+        val tx = if (lo <= hi) k.centerX.coerceIn(lo, hi) else left + w / 2f
+        path.reset()
+        path.moveTo(tx - tw, bottom - 2f * dp)
+        path.lineTo(tx, tip)
+        path.lineTo(tx + tw, bottom - 2f * dp)
+        channelPaint.shader = null
+        channelPaint.style = Paint.Style.STROKE
+        channelPaint.strokeJoin = Paint.Join.ROUND
+        channelPaint.strokeWidth = 2f * dp
+        channelPaint.color = ChannelArt.frame(t)
+        c.drawPath(path, channelPaint)
+        channelPaint.style = Paint.Style.FILL
+        channelPaint.color = face
+        c.drawPath(path, channelPaint)
+        val ink = if (t.dark) t.accent else ChannelArt.mix(t.accent, 0xFF000000.toInt(), 0.15f)
+        drawLabel(c, labelFor(k.def), rect.centerX(), rect.centerY(), k.height * 0.55f, ink, Fonts.regular(context))
+    }
+
+    private val locSelf = IntArray(2)
+    private val locOverlay = IntArray(2)
+
+    /** how far below the overlay's top this view starts, in pixels */
+    private fun overlayOffset(): Float {
+        val o = overlay ?: return 0f
+        getLocationInWindow(locSelf)
+        o.getLocationInWindow(locOverlay)
+        return (locSelf[1] - locOverlay[1]).toFloat()
+    }
+
+    /** the long-press popup: one framed tile, the selected cell a ringed tile inside it */
+    private fun channelPopup(c: Canvas, p: Popup, t: MetroTheme) {
+        popBounds.set(p.cells.first())
+        for (cell in p.cells) popBounds.union(cell)
+        val pad = 3f * dp
+        rect.set(popBounds.left - pad, popBounds.top - pad, popBounds.right + pad, popBounds.bottom + pad)
+        val cellH = p.cells.first().height()
+        ChannelArt.tile(c, rect, t.popupBackground, t, dp, radius = ChannelArt.tileRadius(cellH + 2f * pad, dp))
+        val inset = 3f * dp
+        p.cells.forEachIndexed { i, cell ->
+            val sel = i == p.selected
+            if (sel) {
+                tileRect.set(cell.left + inset, cell.top + inset, cell.right - inset, cell.bottom - inset)
+                ChannelArt.tile(c, tileRect, ChannelArt.pressedFace(t, t.letterKey), t, dp, highlight = 1f, shadowed = false)
+            }
+            val label = p.items[i].let { if (shift != ShiftState.OFF && p.key.def.isLetter) it.uppercase(locale) else it }
+            val size = if (label.length == 1) p.key.height * 0.38f else p.key.height * 0.25f
+            channelText(c, label, cell.centerX(), cell.centerY(), size, cell.width() - 2f * inset - 4f * dp, t.text)
+        }
+    }
+
+    /** the Word Flow trace, glossy: an accent stroke with a lighter core */
+    private fun channelTrail(c: Canvas, tr: Pointer, t: MetroTheme, fadeOut: Float) {
+        val base = 7f * dp
+        val latest = tr.ts[tr.n - 1]
+        val core = ChannelArt.mix(t.accent, 0xFFFFFFFF.toInt(), 0.7f)
+        for (pass in 0..1) {
+            trailPaint.color = if (pass == 0) t.accent else core
+            val scale = if (pass == 0) 1f else 0.36f
+            for (i in 1 until tr.n) {
+                val age = (latest - tr.ts[i]).toFloat()
+                val life = (1f - age / TRAIL_LIFE_MS).coerceIn(0f, 1f) * (1f - fadeOut)
+                if (life <= 0f) continue
+                trailPaint.alpha = (255 * life).toInt()
+                trailPaint.strokeWidth = base * (0.35f + 0.65f * life) * scale
+                c.drawLine(tr.xs[i - 1], tr.ys[i - 1], tr.xs[i], tr.ys[i], trailPaint)
+            }
         }
         overlay?.postInvalidateOnAnimation()
     }
@@ -862,7 +1147,9 @@ class KeyboardView(context: Context) : View(context) {
         const val GLOW_REACH = 0.95f
         /** a held key's light: quick to come up, slower to die away */
         const val FADE_IN_MS = 90f
-        const val FADE_OUT_MS = 320f
+        const val FADE_OUT_MS = 450f
+        /** after the key is let go its light stays this long before it starts to fade */
+        const val GLOW_HOLD_MS = 350L
         /** Windows Phone red: the delete key */
         const val COLOR_DELETE = 0xFFE51400.toInt()
         const val GESTURE_START = 0.6f
@@ -872,5 +1159,10 @@ class KeyboardView(context: Context) : View(context) {
         const val REPEAT_FAST_MS = 35L
         const val TRAIL_LIFE_MS = 450f
         const val TRAIL_FADE_MS = 220L
+        /** channel look: how far a tile sits inside its key, and below the bar's dip */
+        const val TILE_INSET_DP = 1.5f
+        const val DIP_MARGIN_DP = 2.5f
+        /** channel look: the backspace icon, a soft red */
+        const val CHANNEL_DELETE = 0xFFE0565B.toInt()
     }
 }

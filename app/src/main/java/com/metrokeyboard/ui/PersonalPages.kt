@@ -40,23 +40,34 @@ import java.text.Collator
 abstract class MetroPage : Activity() {
     protected lateinit var prefs: SharedPreferences
     protected lateinit var theme: MetroTheme
+    /** where rows go: the page's column, or in the channel look the card being filled */
     protected lateinit var column: LinearLayout
+    /** the page's own column */
+    protected lateinit var page: LinearLayout
+    protected lateinit var scroll: ScrollView
     protected val dp by lazy { resources.displayMetrics.density }
-    protected val fg get() = if (theme.dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+    protected val fg get() = if (Skin.CHANNEL) ChannelUi.ink(theme) else if (theme.dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+    /** the accent as a text colour */
+    protected val accentText get() = if (Skin.CHANNEL) ChannelUi.accentInk(theme) else theme.accent
 
     abstract val pageTitle: String
     abstract fun buildPage()
+    /** channel look: whether what a page adds before its first header goes in a card of its own */
+    protected open val channelLeadCard = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
         theme = Prefs.theme(this, prefs)
-        val scroll = ScrollView(this)
-        scroll.setBackgroundColor(if (theme.dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
+        scroll = ScrollView(this)
+        if (Skin.CHANNEL) ChannelUi.pageBackground(scroll, theme, dp)
+        else scroll.setBackgroundColor(if (theme.dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
         column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((24 * dp).toInt(), (12 * dp).toInt(), (24 * dp).toInt(), (48 * dp).toInt())
+            if (Skin.CHANNEL) setPadding(ChannelUi.side(dp), (12 * dp).toInt(), ChannelUi.side(dp), (32 * dp).toInt())
+            else setPadding((24 * dp).toInt(), (12 * dp).toInt(), (24 * dp).toInt(), (48 * dp).toInt())
         }
+        page = column
         scroll.addView(column)
         scroll.setOnApplyWindowInsetsListener { v, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
@@ -66,6 +77,13 @@ abstract class MetroPage : Activity() {
             insets
         }
         setContentView(scroll)
+        if (Skin.CHANNEL) {
+            ChannelUi.systemBars(this, theme)
+            ChannelUi.pageTitle(this, page, theme, dp, applicationInfo.loadLabel(packageManager).toString(), pageTitle)
+            if (channelLeadCard) column = ChannelUi.card(this, page, theme, dp, top = (6 * dp).toInt())
+            buildPage()
+            return
+        }
         @Suppress("DEPRECATION")
         window.statusBarColor = if (theme.dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
         text("METRO KEYBOARD", 14f, Fonts.semibold(this), top = 8)
@@ -88,7 +106,15 @@ abstract class MetroPage : Activity() {
             parent.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (top * dp).toInt() })
         }
 
-    protected fun header(s: String): TextView = text(s, 32f, Fonts.light(this), top = 28, color = theme.accent)
+    protected fun header(s: String): TextView {
+        if (Skin.CHANNEL) {
+            // a soft caption over a new card; what follows goes into the card
+            val (title, card) = ChannelUi.section(this, page, theme, dp, s)
+            column = card
+            return title
+        }
+        return text(s, 32f, Fonts.light(this), top = 28, color = theme.accent)
+    }
 
     protected fun note(s: String): TextView = text(s, 15f, Fonts.regular(this), top = 8, color = theme.subText)
 
@@ -100,8 +126,9 @@ abstract class MetroPage : Activity() {
         gravity = Gravity.CENTER
         minHeight = (48 * dp).toInt()
         background = GradientDrawable().apply { setStroke((2 * dp).toInt(), fg); setColor(0) }
+        if (Skin.CHANNEL) ChannelUi.styleButton(this, theme, dp)
         setOnClickListener { onClick() }
-        column.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (10 * dp).toInt() })
+        column.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ((if (Skin.CHANNEL) 6 else 10) * dp).toInt() })
     }
 
     /** the text box of the "try it" field: white with an accent border */
@@ -120,10 +147,12 @@ abstract class MetroPage : Activity() {
         }
         setPadding((10 * dp).toInt(), (8 * dp).toInt(), (10 * dp).toInt(), (8 * dp).toInt())
         contentDescription = hint
-        column.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (10 * dp).toInt() })
+        if (Skin.CHANNEL) ChannelUi.styleInput(this, theme, dp)
+        column.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ((if (Skin.CHANNEL) 8 else 10) * dp).toInt() })
     }
 
     protected fun toggle(label: String, initial: Boolean, onChange: (Boolean) -> Unit) {
+        if (Skin.CHANNEL) { ChannelUi.toggle(this, column, theme, dp, label, initial, onChange); return }
         text(label, 17f, Fonts.regular(this), top = 14)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val state = TextView(this).apply {
@@ -147,6 +176,7 @@ abstract class MetroPage : Activity() {
 
     /** a list row: a main line, an optional second line, and an accent action on the right */
     protected fun listRow(parent: LinearLayout, main: String, sub: String?, action: String, onAction: () -> Unit, onTap: (() -> Unit)? = null) {
+        if (Skin.CHANNEL) { channelListRow(parent, main, sub, action, onAction, onTap); return }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -181,6 +211,51 @@ abstract class MetroPage : Activity() {
             contentDescription = "$action $main"
             setOnClickListener { onAction() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        if (onTap != null) texts.setOnClickListener { onTap() }
+        parent.addView(row)
+    }
+
+    /** the channel list row: the lines on the left, the action as a small tile, hairlines between rows */
+    private fun channelListRow(parent: LinearLayout, main: String, sub: String?, action: String, onAction: () -> Unit, onTap: (() -> Unit)?) {
+        if (parent.childCount > 0 && parent.getChildAt(parent.childCount - 1).tag == ChannelUi.ROW) ChannelUi.divider(this, parent, theme, dp)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = (56 * dp).toInt()
+            setPadding(0, (4 * dp).toInt(), 0, (4 * dp).toInt())
+            tag = ChannelUi.ROW
+        }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(this).apply {
+            text = main
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            typeface = Fonts.regular(this@MetroPage)
+            setTextColor(fg)
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        if (sub != null) texts.addView(TextView(this).apply {
+            text = sub
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Fonts.semilight(this@MetroPage)
+            setTextColor(theme.subText)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val m = ChannelUi.margin(dp).toInt()
+        row.addView(TextView(this).apply {
+            text = action
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = Fonts.regular(this@MetroPage)
+            setTextColor(fg)
+            gravity = Gravity.CENTER
+            background = ChannelUi.Tile(theme, dp, ChannelUi.tileFace(theme), pressable = true)
+            setPadding(m + (12 * dp).toInt(), m + (6 * dp).toInt(), m + (12 * dp).toInt(), m + (6 * dp).toInt())
+            minHeight = (44 * dp).toInt()
+            contentDescription = "$action $main"
+            setOnClickListener { onAction() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = (8 * dp).toInt() })
         if (onTap != null) texts.setOnClickListener { onTap() }
         parent.addView(row)
     }
@@ -245,11 +320,20 @@ class DictionaryActivity : MetroPage() {
             val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/*")
             runCatching { startActivityForResult(i, REQ_IMPORT) }.onFailure { toast("no file picker found") }
         }
+        note("the words and shortcuts saved in Android's own personal dictionary (settings → languages → personal dictionary). Android shows it only to the keyboard in use.")
+        button("import android's personal dictionary") { importAndroidDictionary() }
         load()
     }
 
     private fun renderLanguages() {
         languageRow.removeAllViews()
+        if (Skin.CHANNEL) {
+            ChannelUi.options(this, languageRow, theme, dp, Languages.all.map { it.name to (it.code == lang) }) { i ->
+                val l = Languages.all[i]
+                if (l.code != lang) { lang = l.code; bundle = null; renderLanguages(); load() }
+            }
+            return
+        }
         for (l in Languages.all) {
             TextView(this).apply {
                 text = l.name
@@ -368,6 +452,42 @@ class DictionaryActivity : MetroPage() {
                 }
             }.getOrNull()
             runOnUiThread { if (content == null) toast("couldn't read the file") else apply(content) }
+        }
+    }
+
+    /**
+     * Android's user dictionary (UserDictionary.Words): words by locale, some with a shortcut. A word
+     * without a locale goes into every language; a shortcut becomes a text shortcut.
+     */
+    private fun importAndroidDictionary() {
+        Engines.worker.execute {
+            val words = LinkedHashMap<String, MutableList<String>>()
+            val shortcuts = ArrayList<Shortcuts.Entry>()
+            val read = runCatching {
+                contentResolver.query(
+                    android.provider.UserDictionary.Words.CONTENT_URI,
+                    arrayOf(android.provider.UserDictionary.Words.WORD, android.provider.UserDictionary.Words.LOCALE, android.provider.UserDictionary.Words.SHORTCUT),
+                    null, null, null,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val word = c.getString(0)?.trim().orEmpty()
+                        if (word.isEmpty()) continue
+                        val locale = c.getString(1).orEmpty()
+                        val shortcut = c.getString(2)?.trim().orEmpty()
+                        if (shortcut.isNotEmpty() && Shortcuts.isValidTrigger(shortcut)) shortcuts += Shortcuts.Entry(shortcut, word)
+                        val langs = Languages.all.map { it.code }.filter { locale.isEmpty() || locale.lowercase().startsWith(it) }
+                        for (l in langs) words.getOrPut(l) { ArrayList() } += word
+                    }
+                    true
+                } ?: false
+            }.getOrDefault(false)
+            runOnUiThread {
+                when {
+                    !read -> toast("android shares it only with the keyboard in use: choose this keyboard first")
+                    words.isEmpty() && shortcuts.isEmpty() -> toast("android's personal dictionary is empty")
+                    else -> apply(PersonalData.Content(words, shortcuts))
+                }
+            }
         }
     }
 
@@ -490,7 +610,7 @@ class ShortcutsActivity : MetroPage() {
         phrase.setText(e.phrase)
         saveButton.text = "save"
         cancelButton.visibility = View.VISIBLE
-        (column.parent as? ScrollView)?.post { (column.parent as ScrollView).smoothScrollTo(0, formTitle.top) }
+        scroll.post { scroll.smoothScrollTo(0, formTitle.top) }
     }
 
     private fun stopEditing() {

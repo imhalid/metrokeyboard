@@ -3,6 +3,11 @@ package com.metrokeyboard.ime
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -11,8 +16,10 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.metrokeyboard.engine.StripItem
+import com.metrokeyboard.ui.ChannelArt
 import com.metrokeyboard.ui.Fonts
 import com.metrokeyboard.ui.MetroTheme
+import com.metrokeyboard.ui.Skin
 
 /**
  * Windows Phone's text suggestion bar: plain words in a row, the one that space will insert in
@@ -28,7 +35,12 @@ class SuggestionStripView(context: Context) : HorizontalScrollView(context) {
     }
     private val dp = resources.displayMetrics.density
     var theme: MetroTheme? = null
-        set(v) { if (field == v) return; field = v; v?.let { setBackgroundColor(it.background) }; render() }
+        set(v) {
+            if (field == v) return
+            field = v
+            v?.let { if (Skin.CHANNEL) background = ChannelField(it, dp, hairline = true) else setBackgroundColor(it.background) }
+            render()
+        }
     private var items: List<StripItem> = emptyList()
 
     init {
@@ -58,16 +70,18 @@ class SuggestionStripView(context: Context) : HorizontalScrollView(context) {
     private fun cell(i: Int, t: MetroTheme): TextView {
         if (i < pool.size) return pool[i]
         val tv = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (Skin.CHANNEL) 17f else 19f)
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((12 * dp).toInt(), 0, (12 * dp).toInt(), 0)
+            val side = ((if (Skin.CHANNEL) 16 else 12) * dp).toInt()
+            setPadding(side, 0, side, 0)
             isSingleLine = true
             includeFontPadding = false
             setOnClickListener { v -> (v.tag as? StripItem)?.let { onPick?.invoke(it) } }
             setOnLongClickListener { v -> (v.tag as? StripItem)?.let { onLongPick?.invoke(it) }; true }
             setOnTouchListener { v, e ->
                 val th = theme
-                if (th != null) when (e.actionMasked) {
+                if (th != null && Skin.CHANNEL) ChannelPill.press(v, e)
+                else if (th != null) when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> { v.setBackgroundColor(th.accent); (v as TextView).setTextColor(0xFFFFFFFF.toInt()) }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.setBackgroundColor(0); (v as TextView).setTextColor(th.text) }
                 }
@@ -90,8 +104,18 @@ class SuggestionStripView(context: Context) : HorizontalScrollView(context) {
             if (tv.text.toString() != item.text) tv.text = item.text
             val face = if (item.bold) bold else light
             if (tv.typeface !== face) tv.typeface = face
-            tv.setTextColor(t.text)
-            tv.setBackgroundColor(0)
+            if (Skin.CHANNEL) {
+                // a soft pill per word; the one space will insert gets a faint ring and darker text
+                val pill = (tv.background as? ChannelPill)
+                    ?: ChannelPill(t, dp, insetX = 4f * dp, insetY = 6f * dp).also { tv.background = it }
+                pill.theme = t
+                pill.marked = item.bold
+                pill.pressed = false
+                tv.setTextColor(if (item.bold) ChannelPill.strongText(t) else t.text)
+            } else {
+                tv.setTextColor(t.text)
+                tv.setBackgroundColor(0)
+            }
             if (tv.visibility != VISIBLE) tv.visibility = VISIBLE
         }
         for (i in items.size until pool.size) if (pool[i].visibility != GONE) pool[i].visibility = GONE
@@ -113,7 +137,17 @@ class MilestoneBanner(context: Context) : LinearLayout(context) {
     private val title = TextView(context)
     private val detail = TextView(context)
     var theme: MetroTheme? = null
-        set(v) { field = v; v?.let { setBackgroundColor(it.accent) } }
+        set(v) {
+            field = v
+            if (v == null) return
+            if (Skin.CHANNEL) {
+                // a tile card with the pointer ring, lying on the pinstripes
+                background = ChannelField(v, dp, hairline = true, card = true)
+                setPadding((20 * dp).toInt(), 0, (20 * dp).toInt(), 0)
+                title.setTextColor(ChannelPill.strongText(v))
+                detail.setTextColor(v.text)
+            } else setBackgroundColor(v.accent)
+        }
     private val hideLater = Runnable { hide() }
 
     init {
@@ -214,13 +248,17 @@ class StripToolbar(context: Context) : LinearLayout(context) {
     fun interface Icon { fun draw(c: Canvas, cx: Float, cy: Float, s: Float, p: android.graphics.Paint) }
 
     var onClipPick: ((String) -> Unit)? = null
+    var onCodePick: ((String) -> Unit)? = null
     private val dp = resources.displayMetrics.density
     private val buttons = LinearLayout(context).apply { orientation = HORIZONTAL }
     /** buttons pinned to the right end of the bar */
     private val endButtons = LinearLayout(context).apply { orientation = HORIZONTAL }
     private val chip = TextView(context)
+    /** a one-time code from a text message that just arrived */
+    private val codeChip = TextView(context)
     private val privateLabel = TextView(context)
     private var clipText: String? = null
+    private var codeText: String? = null
 
     var theme: MetroTheme? = null
         set(v) { if (field == v) return; field = v; restyle() }
@@ -244,8 +282,27 @@ class StripToolbar(context: Context) : LinearLayout(context) {
             visibility = GONE
             contentDescription = "paste copied text"
             setOnClickListener { clipText?.let { onClipPick?.invoke(it) } }
-            setOnTouchListener { v, e -> pressFeedback(v as TextView, e, theme?.letterKey ?: 0); false }
+            setOnTouchListener { v, e ->
+                if (Skin.CHANNEL) ChannelPill.press(v, e) else pressFeedback(v as TextView, e, theme?.letterKey ?: 0)
+                false
+            }
         }
+        codeChip.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            isSingleLine = true
+            gravity = Gravity.CENTER_VERTICAL
+            includeFontPadding = false
+            setPadding((12 * dp).toInt(), 0, (12 * dp).toInt(), 0)
+            visibility = GONE
+            setOnClickListener { codeText?.let { onCodePick?.invoke(it) } }
+            setOnTouchListener { v, e ->
+                if (Skin.CHANNEL) ChannelPill.press(v, e) else pressFeedback(v as TextView, e, theme?.letterKey ?: 0)
+                false
+            }
+        }
+        addView(codeChip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+            val m = (6 * dp).toInt(); setMargins(m, m, 0, m)
+        })
         addView(chip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
             val m = (6 * dp).toInt(); setMargins(m, m, m, m)
         })
@@ -294,12 +351,35 @@ class StripToolbar(context: Context) : LinearLayout(context) {
         chip.visibility = VISIBLE
     }
 
+    /** the chip for a one-time code from a text message; null hides it */
+    fun setCode(code: String?) {
+        codeText = code
+        if (code == null) { codeChip.visibility = GONE; return }
+        val label = "code  $code"
+        if (codeChip.text.toString() != label) codeChip.text = label
+        codeChip.contentDescription = "type the code $code from your messages"
+        codeChip.visibility = VISIBLE
+    }
+
     private fun restyle() {
         val t = theme ?: return
-        setBackgroundColor(t.background)
         chip.typeface = Fonts.regular(context)
         chip.setTextColor(t.text)
-        chip.setBackgroundColor(t.letterKey)
+        codeChip.typeface = Fonts.semibold(context)
+        codeChip.setTextColor(t.text)
+        if (Skin.CHANNEL) {
+            background = ChannelField(t, dp, hairline = true)
+            val pill = (chip.background as? ChannelPill)
+                ?: ChannelPill(t, dp, insetX = 2f * dp, insetY = 2f * dp).also { chip.background = it }
+            pill.theme = t
+            val codePill = (codeChip.background as? ChannelPill)
+                ?: ChannelPill(t, dp, insetX = 2f * dp, insetY = 2f * dp).also { codeChip.background = it }
+            codePill.theme = t
+        } else {
+            setBackgroundColor(t.background)
+            chip.setBackgroundColor(t.letterKey)
+            codeChip.setBackgroundColor(t.letterKey)
+        }
         privateLabel.typeface = Fonts.semibold(context)
         StripIcons.labelFont = Fonts.semibold(context)
         privateLabel.setTextColor(t.subText)
@@ -322,8 +402,8 @@ class StripToolbar(context: Context) : LinearLayout(context) {
         private val dp = resources.displayMetrics.density
         private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             style = android.graphics.Paint.Style.STROKE
-            strokeCap = android.graphics.Paint.Cap.SQUARE
-            strokeJoin = android.graphics.Paint.Join.MITER
+            strokeCap = if (Skin.CHANNEL) android.graphics.Paint.Cap.ROUND else android.graphics.Paint.Cap.SQUARE
+            strokeJoin = if (Skin.CHANNEL) android.graphics.Paint.Join.ROUND else android.graphics.Paint.Join.MITER
         }
         private var down = false
         var theme: MetroTheme? = null
@@ -343,6 +423,7 @@ class StripToolbar(context: Context) : LinearLayout(context) {
 
         override fun onDraw(canvas: Canvas) {
             val t = theme ?: return
+            if (Skin.CHANNEL) { drawChannel(canvas, t); return }
             if (down) canvas.drawColor(t.accent)
             paint.color = when {
                 down -> 0xFFFFFFFF.toInt()
@@ -353,6 +434,107 @@ class StripToolbar(context: Context) : LinearLayout(context) {
             paint.style = android.graphics.Paint.Style.STROKE
             icon.draw(canvas, width / 2f, height / 2f, 9f * dp, paint)
         }
+
+        private val disc = RectF()
+
+        /** channel look: a small round tile, ringed with the accent while held or while its panel shows */
+        private fun drawChannel(canvas: Canvas, t: MetroTheme) {
+            val cx = width / 2f
+            val cy = height / 2f
+            val rad = minOf(width, height) / 2f - 6f * dp
+            disc.set(cx - rad, cy - rad, cx + rad, cy + rad)
+            val face = if (down) ChannelArt.pressedFace(t, t.letterKey) else t.letterKey
+            ChannelArt.tile(canvas, disc, face, t, dp, highlight = if (down || active) 1f else 0f, radius = rad)
+            paint.color = if (down || active) t.accent else t.text
+            paint.strokeWidth = 2f * dp
+            paint.style = android.graphics.Paint.Style.STROKE
+            icon.draw(canvas, cx, cy, 7.5f * dp, paint)
+        }
+    }
+}
+
+/**
+ * Channel look (Skin.CHANNEL): the pinstriped field behind the bar, with an etched hairline along
+ * its bottom so the bar reads apart from the keys; [card] adds a ringed tile card on it (the
+ * milestone banner). Metro never builds one.
+ */
+internal class ChannelField(
+    private val theme: MetroTheme, private val dp: Float,
+    private val hairline: Boolean = false, private val card: Boolean = false,
+    /** the window root: its bottom padding (the navigation bar) is filled in the bar's silver, so the
+     *  keyboard's curved bar runs on to the bottom of the screen */
+    private val footerOf: View? = null,
+) : Drawable() {
+    private val p = Paint()
+    private val r = RectF()
+
+    override fun draw(c: Canvas) {
+        val b = bounds
+        val l = b.left.toFloat(); val t = b.top.toFloat(); val rt = b.right.toFloat(); val bt = b.bottom.toFloat()
+        ChannelArt.pinstripe(c, l, t, rt, bt, theme, dp)
+        val footer = footerOf?.paddingBottom ?: 0
+        if (footer > 0) {
+            p.color = ChannelArt.barBottom(theme)
+            c.drawRect(l, bt - footer, rt, bt, p)
+        }
+        if (hairline) {
+            val h = maxOf(1f, dp)
+            p.color = ChannelArt.bevel(theme)
+            c.drawRect(l, bt - 2 * h, rt, bt - h, p)
+            p.color = ChannelArt.frame(theme)
+            c.drawRect(l, bt - h, rt, bt, p)
+        }
+        if (card) {
+            r.set(l + 6f * dp, t + 5f * dp, rt - 6f * dp, bt - 6f * dp)
+            ChannelArt.tile(c, r, theme.letterKey, theme, dp, highlight = 1f)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.OPAQUE
+}
+
+/**
+ * Channel look: a soft pill tile behind a word or chip, inset by [insetX]/[insetY] so its ring fits
+ * inside the view. [marked] gives it a faint accent ring (the word space will insert); [pressed]
+ * tints the face and rings it fully, in place of metro's flat accent fill.
+ */
+internal class ChannelPill(theme: MetroTheme, private val dp: Float, private val insetX: Float, private val insetY: Float) : Drawable() {
+    var theme: MetroTheme = theme
+        set(v) { if (field != v) { field = v; invalidateSelf() } }
+    var marked = false
+        set(v) { if (field != v) { field = v; invalidateSelf() } }
+    var pressed = false
+        set(v) { if (field != v) { field = v; invalidateSelf() } }
+    private val r = RectF()
+
+    override fun draw(c: Canvas) {
+        r.set(bounds)
+        r.inset(insetX, insetY)
+        val face = if (pressed) ChannelArt.pressedFace(theme, theme.letterKey) else theme.letterKey
+        ChannelArt.tile(c, r, face, theme, dp, highlight = if (pressed) 1f else if (marked) 0.55f else 0f, radius = r.height() / 2f)
+    }
+
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+
+    companion object {
+        /** press feedback for a view whose background is a pill */
+        fun press(v: View, e: MotionEvent) {
+            val pill = v.background as? ChannelPill ?: return
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> pill.pressed = true
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> pill.pressed = false
+            }
+        }
+
+        /** the grey label, a step stronger: for the word space will insert and titles */
+        fun strongText(t: MetroTheme): Int =
+            if (t.dark) ChannelArt.mix(t.text, 0xFFFFFFFF.toInt(), 0.4f) else ChannelArt.mix(t.text, 0xFF000000.toInt(), 0.32f)
     }
 }
 
@@ -419,4 +601,72 @@ object StripIcons {
         c.drawLine(rx, cy - a, rx + a, cy, p)
         c.drawLine(rx + a, cy, rx, cy + a, p)
     }
+}
+
+/**
+ * Sign-ins and passwords from the phone's autofill service (Samsung Pass, Google, Bitwarden …),
+ * shown over the suggestion bar when a field asks for them (Android 11+). Each chip is a view the
+ * autofill service draws: the keyboard never sees what is in it, a tap fills the field.
+ */
+@SuppressLint("ViewConstructor")
+class AutofillStrip(context: Context) : HorizontalScrollView(context) {
+    private val dp = resources.displayMetrics.density
+    private val row = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    /** the chips by their place in the answer (they are drawn one by one, not in order) */
+    private val slots = ArrayList<View?>()
+    private var generation = 0
+    var theme: MetroTheme? = null
+        set(v) {
+            field = v
+            v?.let { if (Skin.CHANNEL) background = ChannelField(it, dp, hairline = true) else setBackgroundColor(it.background) }
+        }
+
+    init {
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
+        addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        visibility = GONE
+        contentDescription = "sign-in suggestions"
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec((SuggestionStripView.HEIGHT_DP * dp).toInt(), MeasureSpec.EXACTLY))
+    }
+
+    val hasChips: Boolean get() = slots.any { it != null }
+
+    /** a new answer of [count] chips starts; returns its number for [put] */
+    fun begin(count: Int): Int {
+        generation++
+        slots.clear()
+        repeat(count) { slots += null }
+        row.removeAllViews()
+        return generation
+    }
+
+    /** chip [index] of answer [gen] has been drawn */
+    fun put(gen: Int, index: Int, view: View?) {
+        if (gen != generation || index !in slots.indices || view == null) return
+        slots[index] = view
+        row.removeAllViews()
+        val m = (4 * dp).toInt()
+        for (v in slots) if (v != null) {
+            (v.parent as? android.view.ViewGroup)?.removeView(v)
+            row.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT).apply {
+                setMargins(m, m + m / 2, m, m + m / 2)
+            })
+        }
+        onChanged?.invoke()
+    }
+
+    fun clear() {
+        begin(0)
+        onChanged?.invoke()
+    }
+
+    /** the chips came or went (the bar decides what shows) */
+    var onChanged: (() -> Unit)? = null
 }

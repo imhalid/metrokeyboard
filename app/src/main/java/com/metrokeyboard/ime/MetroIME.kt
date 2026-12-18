@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -17,6 +18,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -69,6 +72,9 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
     private lateinit var lettersButton: StripToolbar.ToolButton
     private lateinit var voicePanel: VoicePanel
     private lateinit var banner: MilestoneBanner
+    private lateinit var autofill: AutofillStrip
+    /** one-time codes from text messages are offered (setting on, permission given) */
+    private var smsCodes = false
     /** when the voice panel started listening (uptime ms), 0 while it isn't */
     private var listeningSince = 0L
     private lateinit var voice: VoiceInput
@@ -150,6 +156,16 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         s.sentenceRules = prefs.getBoolean(Prefs.TINYFIX_SENTENCE, true)
         logic.stats = if (prefs.getBoolean(Prefs.STATS, true)) StatsStore.get(this) else null
         theme = Prefs.theme(this, prefs)
+        // the phone's own data, each behind its setting and permission (held in memory only)
+        if (PhoneData.contactsOn(this, prefs)) {
+            PhoneData.refreshContacts(this)
+            logic.contacts = PhoneData.contacts
+        } else {
+            logic.contacts = null
+            if (!PhoneData.contacts.isEmpty()) PhoneData.forgetContacts(this)
+        }
+        smsCodes = PhoneData.smsCodesOn(this, prefs)
+        if (!smsCodes && PhoneData.latestCode != null) PhoneData.forgetCodes(this)
     }
 
     // ------------------------------------------------------------------ views
@@ -171,6 +187,11 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         emoji.onBackspaceRepeat = { on -> if (on) startEmojiRepeat() else stopEmojiRepeat() }
         toolbar = StripToolbar(ctx)
         toolbar.onClipPick = { text -> clipHistory.markFreshUsed(); paste(text) }
+        toolbar.onCodePick = { code ->
+            PhoneData.freshCode()?.let { PhoneData.markUsed(it) }
+            paste(code)
+            updateToolbar()
+        }
         clipButton = toolbar.addButton("clipboard", StripIcons.clipboard) {
             feedback(KeyType.CHAR)
             if (mode == Mode.CLIPBOARD) backToKeys() else setMode(Mode.CLIPBOARD)
@@ -204,6 +225,9 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         val bar = FrameLayout(ctx)
         bar.addView(strip, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         bar.addView(toolbar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        autofill = AutofillStrip(ctx)
+        autofill.onChanged = { updateToolbar() }
+        bar.addView(autofill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         banner = MilestoneBanner(ctx)
         bar.addView(banner, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -239,12 +263,14 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         // every field focus lands here: only touch what actually changed, so showing the keyboard
         // doesn't re-layout and re-render the whole window
         if (keyboard.theme != theme) {
-            root!!.setBackgroundColor(theme.background)
+            if (com.metrokeyboard.ui.Skin.CHANNEL) root!!.background = ChannelField(theme, resources.displayMetrics.density, footerOf = root)
+            else root!!.setBackgroundColor(theme.background)
             keyboard.theme = theme
         }
         if (strip.theme != theme) strip.theme = theme
         if (toolbar.theme != theme) toolbar.theme = theme
         banner.theme = theme
+        if (autofill.theme != theme) autofill.theme = theme
         emoji.applyTheme(theme)
         clipPanel.applyTheme(theme)
         editPanel.applyTheme(theme)
@@ -273,6 +299,8 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
 
     override fun onFinishInput() {
         super.onFinishInput()
+        // the sign-in chips belong to the field that asked for them
+        if (root != null) autofill.clear()
         // no field is focused any more (hiding the keyboard alone keeps it): clips copied from now
         // on are not that field's
         incognito = false
@@ -309,6 +337,7 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
             spaceAfterPick = field == FieldKind.TEXT,
             incognito = incognito,
             shortcuts = !password,
+            mentions = cls == InputType.TYPE_CLASS_TEXT && field == FieldKind.TEXT && !password,
         )
         if (root == null) return
         mode = when (field) {
@@ -326,6 +355,10 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         attachEngine()
         logic.startInput(fieldOptions)
         if (!fieldOptions.suggestions) strip.setItems(emptyList())
+        if (smsCodes) {
+            PhoneData.onCode = { updateToolbar() }
+            PhoneData.watchSms(this)
+        }
         updateToolbar()
     }
 
@@ -334,6 +367,8 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         endVoice()
         if (root != null) banner.hide()
         main.removeCallbacks(typingPause)
+        PhoneData.stopWatchingSms(this)
+        PhoneData.onCode = null
         // the recogniser holds tens of megabytes: free it while the keyboard is hidden
         voice.release()
         currentInputConnection?.finishComposingText()
@@ -345,6 +380,8 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         clipboard?.removePrimaryClipChangedListener(clipListener)
         voice.shutdown()
         main.removeCallbacks(chipExpiry)
+        main.removeCallbacks(codeExpiry)
+        PhoneData.stopWatchingSms(this)
         Engines.save(this)
         StatsStore.save(this)
         gestureExecutor.shutdownNow()
@@ -536,6 +573,8 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
             KeyType.CHAR -> {
                 logic.onText(key.output, caseable = mode == Mode.ALPHA)
                 if (mode == Mode.SYMBOLS) symbolTyped = true
+                // "@" from the symbols starts a contact's name: straight back to the letters
+                if (key.output == "@" && mode == Mode.SYMBOLS && fieldOptions.mentions && logic.contacts?.isEmpty() == false) setMode(Mode.ALPHA)
             }
             KeyType.SPACE -> {
                 logic.onSpace(SystemClock.uptimeMillis())
@@ -965,6 +1004,7 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
     }
 
     private val chipExpiry = Runnable { updateToolbar() }
+    private val codeExpiry = Runnable { updateToolbar() }
 
     /** the bar shows the toolbar (and the just-copied chip) whenever it has no words to offer */
     private fun updateToolbar() {
@@ -985,6 +1025,35 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         val fresh = if (idle && mode != Mode.CLIPBOARD && prefs.getBoolean(Prefs.CLIPBOARD, true)) clipHistory.fresh(now) else null
         toolbar.setClip(fresh?.text)
         if (fresh != null) main.postDelayed(chipExpiry, (fresh.time + ClipboardHistory.FRESH_MS - now).coerceAtLeast(0L) + 50L)
+        // a one-time code from a message that just arrived
+        main.removeCallbacks(codeExpiry)
+        val code = if (idle && mode != Mode.CLIPBOARD && smsCodes) PhoneData.freshCode(now) else null
+        toolbar.setCode(code?.code)
+        if (code != null) main.postDelayed(codeExpiry, (code.time + PhoneData.CODE_FRESH_MS - now).coerceAtLeast(0L) + 50L)
+        // sign-in chips from the autofill service cover the tools while there are no words to show
+        val autofillVisible = if (autofill.hasChips && strip.shown.isEmpty() &&
+            (mode == Mode.ALPHA || mode == Mode.SYMBOLS || mode == Mode.NUMERIC)) View.VISIBLE else View.GONE
+        if (autofill.visibility != autofillVisible) autofill.visibility = autofillVisible
+    }
+
+    // ------------------------------------------------------------------ autofill (passwords, sign-ins)
+
+    /** Android 11+: asks the autofill service (Samsung Pass, Google, Bitwarden …) for chips in the bar */
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !prefs.getBoolean(Prefs.AUTOFILL, true)) return null
+        return runCatching { AutofillChips.request(this, Prefs.theme(this, prefs)) }.getOrNull()
+    }
+
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || root == null) return false
+        val list = response.inlineSuggestions
+        if (list.isEmpty()) { autofill.clear(); return true }
+        val gen = autofill.begin(list.size)
+        val size = android.util.Size(ViewGroup.LayoutParams.WRAP_CONTENT, (AutofillChips.HEIGHT_DP * resources.displayMetrics.density).toInt())
+        list.forEachIndexed { i, s ->
+            runCatching { s.inflate(this, size, mainExecutor) { v -> autofill.put(gen, i, v) } }
+        }
+        return true
     }
 
     /** a milestone was reached while typing: a short banner over the bar (never over a password field) */

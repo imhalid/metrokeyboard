@@ -38,8 +38,14 @@ interface TextSink {
 
 enum class ShiftState { OFF, ON, LOCKED }
 
-/** @param expansion the phrase of a text shortcut: picking it replaces the trigger just typed */
-data class StripItem(val text: String, val bold: Boolean = false, val literal: Boolean = false, val expansion: Boolean = false)
+/**
+ * @param expansion the phrase of a text shortcut: picking it replaces the trigger just typed
+ * @param contact a contact offered after "@": picking it replaces "@name" with the name and number
+ */
+data class StripItem(
+    val text: String, val bold: Boolean = false, val literal: Boolean = false, val expansion: Boolean = false,
+    val contact: Contact? = null,
+)
 
 data class FieldOptions(
     val suggestions: Boolean = true,
@@ -51,6 +57,8 @@ data class FieldOptions(
     val incognito: Boolean = false,
     /** text shortcuts are offered (everywhere but password fields, also where suggestions are off) */
     val shortcuts: Boolean = true,
+    /** "@" and a name offers the user's contacts (plain text fields; never e-mail, web or password fields) */
+    val mentions: Boolean = false,
 )
 
 data class Settings(
@@ -134,6 +142,8 @@ class InputLogic(editor: TextSink) {
     var history: UserHistory? = null
     /** the user's text shortcuts, read only */
     var shortcuts: Shortcuts? = null
+    /** the user's contacts, offered after "@"; null while the setting is off or not allowed */
+    var contacts: ContactBook? = null
     /** Turkish spelling engine, set while typing Turkish once it is loaded */
     var tinyfix: Tinyfix? = null
     var locale: Locale = Locale.US
@@ -381,7 +391,8 @@ class InputLogic(editor: TextSink) {
             composingIsGesture = false
             sink.commit(" ")
         } else if (hadWord) {
-            finishWord(autoCorrect = true, separator = " ")
+            // the name after "@" is left as typed
+            finishWord(autoCorrect = mentionToken() == null, separator = " ")
         } else {
             val before = sink.textBefore(3)
             if (settings.doubleSpacePeriod && before.length >= 2 && before.last() == ' ' &&
@@ -681,6 +692,7 @@ class InputLogic(editor: TextSink) {
 
     fun onPick(item: StripItem) {
         tick()
+        item.contact?.let { insertContact(it); return }
         if (item.expansion) {
             shortcutMatch()?.let { expand(it, if (field.spaceAfterPick) " " else "", undoable = false) }
             return
@@ -879,6 +891,12 @@ class InputLogic(editor: TextSink) {
         // the next word reads its own sentence context
         if (composing.isEmpty()) composingContext = null
         val l = listener ?: return
+        // "@" and a name: the contacts take the bar (with no match it falls back to the words)
+        val mention = mentionToken()
+        if (mention != null) {
+            val found = contacts?.find(mention.substring(1), MENTION_LIMIT).orEmpty()
+            if (found.isNotEmpty()) { l.onStrip(found.map { StripItem(it.label, contact = it) }); return }
+        }
         val chip = shortcutMatch()?.let { (token, entry) ->
             StripItem(Shortcuts.phraseFor(entry, token, locale), bold = settings.expandShortcuts, expansion = true)
         }
@@ -908,8 +926,8 @@ class InputLogic(editor: TextSink) {
         val typed = composing.toString()
         val s = suggester
         if (s == null) { l.onStrip(listOfNotNull(chip) + StripItem(typed, literal = true)); return }
-        // a shortcut's trigger is never autocorrected
-        val allow = autoCorrectOn && chip == null && !isTrigger(typed)
+        // a shortcut's trigger and a name after "@" are never autocorrected
+        val allow = autoCorrectOn && chip == null && !isTrigger(typed) && mention == null
         val ctx = if (tinyfixOn) stripContext(typed) else null
         val bg = background
         if (bg == null) {
@@ -958,6 +976,43 @@ class InputLogic(editor: TextSink) {
         val word = composing.toString()
         if (word.isNotEmpty() && word != token && token.endsWith(word)) sc.find(word, locale)?.let { return word to it }
         return null
+    }
+
+    /**
+     * The "@name" being typed right before the cursor ("@" at the start of a word, then letters or
+     * nothing yet), or null. Never inside a word ("ali@mail" is an address), never in fields without
+     * [FieldOptions.mentions], never while a T9 or flowed word is composing.
+     */
+    private fun mentionToken(): String? {
+        if (!field.mentions || contacts == null || composingIsT9 || composingIsGesture || sink.hasSelection()) return null
+        val before = sink.textBefore(MAX_MENTION + 2)
+        var s = before.length
+        while (s > 0 && !Character.isWhitespace(before[s - 1])) s--
+        val token = before.substring(s)
+        if (!token.startsWith("@") || token.length > MAX_MENTION + 1) return null
+        if (!token.substring(1).all { isWordChar(it) }) return null
+        val after = sink.textAfter(1)
+        if (after.isNotEmpty() && !Character.isWhitespace(after[0])) return null
+        return token
+    }
+
+    /** replaces the "@name" before the cursor with the contact's name and number; nothing about it is learned */
+    private fun insertContact(c: Contact) {
+        sink.beginBatch()
+        if (composing.isNotEmpty()) {
+            composing.setLength(0)
+            sink.setComposing("")
+            sink.finishComposing()
+        }
+        val token = mentionToken()
+        if (token != null) sink.deleteBefore(token.length)
+        resetState()
+        sink.commit(if (field.spaceAfterPick) c.inserted + " " else c.inserted)
+        autoSpaced = field.spaceAfterPick
+        sink.endBatch()
+        lastCommittedWord = null
+        updateAutoShift()
+        refreshStrip()
     }
 
     private fun isTrigger(word: String) = field.shortcuts && shortcuts?.find(word, locale) != null
@@ -1316,6 +1371,9 @@ class InputLogic(editor: TextSink) {
         const val MAX_WORD = 48
         const val CORRECTING_PUNCT = ".,!?;:)\""
         const val ATTACHING_PUNCT = ".,!?;:)"
+        /** how many contacts "@" offers, and how long a name after it may get */
+        const val MENTION_LIMIT = 8
+        const val MAX_MENTION = 30
         const val SENTENCE_END = ".!?"
         /** how far back the sentence of a word is looked for */
         const val SENTENCE_WINDOW = 300

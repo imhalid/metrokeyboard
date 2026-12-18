@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RectF
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
@@ -13,7 +14,9 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.metrokeyboard.ui.Fonts
+import com.metrokeyboard.ui.ChannelArt
 import com.metrokeyboard.ui.MetroTheme
+import com.metrokeyboard.ui.Skin
 
 /**
  * Voice typing, shown in place of the keys like the other panels: what the keyboard is doing
@@ -70,8 +73,13 @@ class VoicePanel(context: Context) : LinearLayout(context) {
     fun applyTheme(t: MetroTheme) {
         if (theme == t) return
         theme = t
-        setBackgroundColor(t.background)
-        abc.setBackgroundColor(t.functionKey)
+        if (Skin.CHANNEL) {
+            background = PinstripeDrawable(t, dp)
+            abc.background = PanelTileDrawable(t, dp, t.functionKey)
+        } else {
+            setBackgroundColor(t.background)
+            abc.setBackgroundColor(t.functionKey)
+        }
         abc.setTextColor(t.text)
         abc.typeface = Fonts.regular(context)
         label.setTextColor(t.subText)
@@ -106,7 +114,11 @@ class VoicePanel(context: Context) : LinearLayout(context) {
 
     private fun press(v: TextView, e: MotionEvent) {
         val t = theme ?: return
-        when (e.actionMasked) {
+        val tile = v.background as? PanelTileDrawable
+        if (Skin.CHANNEL && tile != null) when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> tile.held = true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> tile.held = false
+        } else when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { v.setBackgroundColor(t.accent); v.setTextColor(0xFFFFFFFF.toInt()) }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.setBackgroundColor(t.functionKey); v.setTextColor(t.text) }
         }
@@ -149,6 +161,7 @@ class VoicePanel(context: Context) : LinearLayout(context) {
 
         override fun onDraw(c: Canvas) {
             val t = theme ?: return
+            if (Skin.CHANNEL) { drawChannel(c, t); return }
             val w = width.toFloat()
             val h = height.toFloat()
             val cx = w / 2f
@@ -186,6 +199,65 @@ class VoicePanel(context: Context) : LinearLayout(context) {
                 // the end of what was said is what matters
                 val shown = TextUtils.ellipsize(heard, text, w * 0.9f, TextUtils.TruncateAt.START).toString()
                 val y = cy + half + (h - cy - half) / 2f
+                c.drawText(shown, cx, y - (text.ascent() + text.descent()) / 2f, text)
+            }
+        }
+
+        private val meter = RectF()
+        private val meterFill = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        /**
+         * channel look: a big bevelled round button (stop: an accent rounded square; mic: a grey line
+         * icon) with the input level as two accent-filled capsules running out from either side.
+         */
+        private fun drawChannel(c: Canvas, t: MetroTheme) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val cx = w / 2f
+            val half = minOf(h * 0.17f, 40f * dp)
+            val cy = h * 0.52f
+            val rad = half * 1.12f
+            ChannelArt.roundButton(c, cx, cy, rad, t, dp, pressed = down)
+            if (listening) {
+                meterFill.color = t.accent
+                val s = rad * 0.24f
+                c.drawRoundRect(cx - s, cy - s, cx + s, cy + s, s * 0.35f, s * 0.35f, meterFill)
+            } else {
+                channelIconStroke(stroke, t.text, dp)
+                StripIcons.microphone.draw(c, cx, cy, half * 0.5f, stroke)
+            }
+            // the level meter: a capsule each side, filled from the button outwards
+            val mh = minOf(12f * dp, h * 0.07f)
+            val gap = 16f * dp
+            val mw = minOf(w / 2f - rad - gap - 16f * dp, 120f * dp)
+            if (mw > mh * 3f) {
+                val lv = if (listening) level.coerceIn(0f, 1f) else 0f
+                for (side in intArrayOf(-1, 1)) {
+                    val near = cx + side * (rad + gap)
+                    val far = near + side * mw
+                    meter.set(minOf(near, far), cy - mh / 2f, maxOf(near, far), cy + mh / 2f)
+                    ChannelArt.tile(c, meter, t.functionKey, t, dp, radius = mh / 2f, shadowed = false)
+                    if (lv > 0.01f) {
+                        meter.inset(2f * dp, 2f * dp)
+                        val ih = meter.height()
+                        val fw = ih + lv * (meter.width() - ih)
+                        if (side > 0) meter.right = meter.left + fw else meter.left = meter.right - fw
+                        meterFill.color = t.accent
+                        c.drawRoundRect(meter, ih / 2f, ih / 2f, meterFill)
+                    }
+                }
+            }
+            // status above, heard words below
+            text.color = t.text
+            text.typeface = Fonts.light(context)
+            text.textSize = minOf(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 24f, resources.displayMetrics), h * 0.13f)
+            c.drawText(status, cx, h * 0.17f - (text.ascent() + text.descent()) / 2f, text)
+            if (heard.isNotEmpty()) {
+                text.color = t.subText
+                text.typeface = Fonts.regular(context)
+                text.textSize = minOf(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics), h * 0.09f)
+                val shown = TextUtils.ellipsize(heard, text, w * 0.9f, TextUtils.TruncateAt.START).toString()
+                val y = cy + rad + (h - cy - rad) / 2f
                 c.drawText(shown, cx, y - (text.ascent() + text.descent()) / 2f, text)
             }
         }

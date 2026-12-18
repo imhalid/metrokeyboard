@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.metrokeyboard.ui.Fonts
 import com.metrokeyboard.ui.MetroTheme
+import com.metrokeyboard.ui.Skin
 
 /** The emoji keyboard: a grid per category with the category bar along the bottom, as on Windows 10 Mobile. */
 @SuppressLint("ViewConstructor")
@@ -66,7 +67,7 @@ class EmojiPanel(context: Context, private val prefs: android.content.SharedPref
         val t = theme ?: return
         if (builtFor == t) return
         builtFor = t
-        setBackgroundColor(t.background)
+        if (Skin.CHANNEL) background = PinstripeDrawable(t, dp) else setBackgroundColor(t.background)
         showCategory(category)
     }
 
@@ -81,18 +82,25 @@ class EmojiPanel(context: Context, private val prefs: android.content.SharedPref
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (label.length > 2) 15f else 20f)
                 typeface = Fonts.regular(context)
                 setTextColor(t.text)
-                setBackgroundColor(if (functional) t.functionKey else t.letterKey)
+                if (Skin.CHANNEL) background = PanelTileDrawable(t, dp, if (functional) t.functionKey else t.letterKey)
+                else setBackgroundColor(if (functional) t.functionKey else t.letterKey)
                 setOnClickListener { onClick() }
                 bar.addView(this, LayoutParams(0, LayoutParams.MATCH_PARENT, weight).apply { setMargins(gap, gap, gap, gap) })
             }
         cell("abc", true, { onBackToLetters?.invoke() }, 1.5f)
         CATEGORIES.forEachIndexed { i, (icon, _) ->
             val c = cell(icon, false, { showCategory(i) })
-            if (i == category) c.setBackgroundColor(t.accent)
+            if (i == category) {
+                if (Skin.CHANNEL) (c.background as? PanelTileDrawable)?.selected = true
+                else c.setBackgroundColor(t.accent)
+            }
         }
         val back = cell("⌫", true, {}, 1.5f)
         back.setOnTouchListener { v, e ->
-            when (e.actionMasked) {
+            if (Skin.CHANNEL) when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { (v.background as? PanelTileDrawable)?.held = true; onBackspace?.invoke(); onBackspaceRepeat?.invoke(true) }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { (v.background as? PanelTileDrawable)?.held = false; onBackspaceRepeat?.invoke(false) }
+            } else when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { v.setBackgroundColor(t.accent); onBackspace?.invoke(); onBackspaceRepeat?.invoke(true) }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.setBackgroundColor(t.functionKey); onBackspaceRepeat?.invoke(false) }
             }
@@ -129,6 +137,21 @@ class EmojiPanel(context: Context, private val prefs: android.content.SharedPref
             val e = items[position]
             tv.text = e
             tv.setTextColor(t.text)
+            if (Skin.CHANNEL) {
+                // no tile at rest: a pressed emoji lifts onto one
+                val bg = (tv.background as? PanelTileDrawable)?.takeIf { it.theme == t }
+                    ?: PanelTileDrawable(t, dp, t.letterKey, insetX = 3f * dp, onlyWhenPressed = true).also { tv.background = it }
+                bg.held = false
+                tv.setOnTouchListener { _, ev ->
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> bg.held = true
+                        MotionEvent.ACTION_UP -> { bg.held = false; remember(e); onEmoji?.invoke(e) }
+                        MotionEvent.ACTION_CANCEL -> bg.held = false
+                    }
+                    true
+                }
+                return tv
+            }
             tv.setBackgroundColor(0)
             tv.setOnTouchListener { v, ev ->
                 when (ev.actionMasked) {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- channel look: a light window (the silver of the pinstriped pages) instead of metro black,
+         light system widgets and dialogs, sky blue for cursors and selection -->
+    <style name="Theme.Metro" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/channel_page</item>
+        <item name="android:colorAccent">#FF34BEED</item>
+    </style>
+    <color name="channel_page">#FFEDEEF0</color>
+</resources>

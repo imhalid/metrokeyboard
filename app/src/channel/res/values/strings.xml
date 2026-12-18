@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Channel Keyboard</string>
+    <string name="ime_name">Channel Keyboard</string>
+    <string name="spell_name">Channel Keyboard spell checker</string>
+</resources>

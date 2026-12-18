@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.RectF
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -11,7 +12,9 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.metrokeyboard.ui.Fonts
+import com.metrokeyboard.ui.ChannelArt
 import com.metrokeyboard.ui.MetroTheme
+import com.metrokeyboard.ui.Skin
 
 /**
  * The text editing panel, shown in place of the keys like the clipboard panel: a cursor pad
@@ -57,7 +60,7 @@ class EditPanel(context: Context) : LinearLayout(context) {
     fun applyTheme(t: MetroTheme) {
         if (theme == t) return
         theme = t
-        setBackgroundColor(t.background)
+        if (Skin.CHANNEL) background = PinstripeDrawable(t, dp) else setBackgroundColor(t.background)
         for (row in listOf(grid, bar)) for (i in 0 until row.childCount) {
             val v = row.getChildAt(i)
             if (v is LinearLayout) for (j in 0 until v.childCount) v.getChildAt(j).invalidate()
@@ -189,6 +192,7 @@ class EditPanel(context: Context) : LinearLayout(context) {
 
         override fun onDraw(c: Canvas) {
             val t = theme ?: return
+            if (Skin.CHANNEL) { drawChannel(c, t); return }
             val on = toggle && selecting
             c.drawColor(
                 when {
@@ -210,6 +214,34 @@ class EditPanel(context: Context) : LinearLayout(context) {
             text.textSize = size
             val w = text.measureText(label)
             if (w > width * 0.88f) { size *= width * 0.88f / w; text.textSize = size }
+            c.drawText(label, width / 2f, height / 2f - (text.ascent() + text.descent()) / 2f, text)
+        }
+
+        private val tileRect = RectF()
+
+        /**
+         * channel look: a framed tile on the pinstripes; held = tinted face and the accent ring,
+         * "select" on = the ring alone and an accent label. Grey labels, round-capped icons.
+         */
+        private fun drawChannel(c: Canvas, t: MetroTheme) {
+            val on = toggle && selecting
+            val face = if (functional) t.functionKey else t.letterKey
+            tileRect.set(2f * dp, 3f * dp, width - 2f * dp, height - 3f * dp)
+            if (tileRect.width() <= 0f || tileRect.height() <= 0f) return
+            ChannelArt.tile(c, tileRect, if (down) ChannelArt.pressedFace(t, face) else face, t, dp,
+                highlight = if (down || on) 1f else 0f)
+            val fg = if (on) t.accent else t.text
+            if (icon != null) {
+                channelIconStroke(stroke, fg, dp)
+                icon.draw(c, width / 2f, height / 2f, minOf(9f * dp, height * 0.28f), stroke)
+                return
+            }
+            text.color = fg
+            text.typeface = Fonts.regular(context)
+            var size = minOf(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics), height * 0.36f)
+            text.textSize = size
+            val w = text.measureText(label)
+            if (w > tileRect.width() * 0.84f) { size *= tileRect.width() * 0.84f / w; text.textSize = size }
             c.drawText(label, width / 2f, height / 2f - (text.ascent() + text.descent()) / 2f, text)
         }
     }

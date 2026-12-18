@@ -13,6 +13,7 @@ import android.widget.TextView
 import com.metrokeyboard.engine.ClipboardHistory
 import com.metrokeyboard.ui.Fonts
 import com.metrokeyboard.ui.MetroTheme
+import com.metrokeyboard.ui.Skin
 import java.io.File
 
 /** The clipboard history, shared by the keyboard and the settings page; kept in app-private storage. */
@@ -87,7 +88,7 @@ class ClipboardPanel(context: Context, private val history: ClipboardHistory) : 
     /** rebuilds the list (also drops clips that expired meanwhile) */
     fun refresh() {
         val t = theme ?: return
-        setBackgroundColor(t.background)
+        if (Skin.CHANNEL) background = PinstripeDrawable(t, dp) else setBackgroundColor(t.background)
         buildBar(t)
         list.removeAllViews()
         val clips = history.items(System.currentTimeMillis())
@@ -113,6 +114,14 @@ class ClipboardPanel(context: Context, private val history: ClipboardHistory) : 
             setPadding((12 * dp).toInt(), (8 * dp).toInt(), (12 * dp).toInt(), (8 * dp).toInt())
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { setMargins(gap * 2, gap, gap * 2, gap) }
         }
+        // channel: a framed tile inset in the card; the vertical margin moves into the padding so the
+        // card takes the same room as the flat one. Pinned or opened clips wear the accent ring.
+        val card = if (Skin.CHANNEL) PanelTileDrawable(t, dp, t.letterKey).also {
+            it.selected = c.pinned || c.text == selected
+            box.background = it
+            box.setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
+            (box.layoutParams as LayoutParams).setMargins(gap * 2, 0, gap * 2, 0)
+        } else null
         val body = TextView(context).apply {
             text = c.text
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
@@ -138,13 +147,17 @@ class ClipboardPanel(context: Context, private val history: ClipboardHistory) : 
             if (selected != null) { selected = null; refresh() } else onPaste?.invoke(c.text)
         }
         box.setOnLongClickListener {
-            box.setBackgroundColor(t.letterKey); body.setTextColor(t.text)
+            if (card != null) card.held = false
+            else { box.setBackgroundColor(t.letterKey); body.setTextColor(t.text) }
             selected = if (selected == c.text) null else c.text
             refresh()
             true
         }
         box.setOnTouchListener { v, e ->
-            when (e.actionMasked) {
+            if (card != null) when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> card.held = true
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> card.held = false
+            } else when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { v.setBackgroundColor(t.accent); body.setTextColor(0xFFFFFFFF.toInt()) }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.setBackgroundColor(t.letterKey); body.setTextColor(t.text) }
             }
@@ -168,6 +181,14 @@ class ClipboardPanel(context: Context, private val history: ClipboardHistory) : 
         setTextColor(t.accent)
         setPadding(0, (10 * dp).toInt(), (24 * dp).toInt(), (2 * dp).toInt())
         setOnClickListener { onClick() }
+        if (Skin.CHANNEL) {
+            // a small borderless-shadow tile on the card, about as tall as the metro text action
+            setTextColor(t.text)
+            background = PanelTileDrawable(t, dp, t.functionKey, insetX = 2f * dp, insetY = 2f * dp, shadowed = false)
+            setPadding((16 * dp).toInt(), (6 * dp).toInt(), (16 * dp).toInt(), (6 * dp).toInt())
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+                .apply { setMargins(0, (2 * dp).toInt(), (6 * dp).toInt(), 0) }
+        }
     }
 
     private fun buildBar(t: MetroTheme) {
@@ -180,7 +201,18 @@ class ClipboardPanel(context: Context, private val history: ClipboardHistory) : 
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 typeface = Fonts.regular(context)
                 setTextColor(if (onClick == null) t.subText else t.text)
-                if (onClick != null) {
+                if (onClick != null && Skin.CHANNEL) {
+                    val tileBg = PanelTileDrawable(t, dp, if (functional) t.functionKey else t.letterKey)
+                    background = tileBg
+                    setOnClickListener { onClick() }
+                    setOnTouchListener { _, e ->
+                        when (e.actionMasked) {
+                            MotionEvent.ACTION_DOWN -> tileBg.held = true
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> tileBg.held = false
+                        }
+                        false
+                    }
+                } else if (onClick != null) {
                     setBackgroundColor(if (functional) t.functionKey else t.letterKey)
                     setOnClickListener { onClick() }
                     setOnTouchListener { v, e ->

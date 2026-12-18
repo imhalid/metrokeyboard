@@ -49,6 +49,20 @@ android {
         }
     }
 
+    // Two apps from one code base: every feature is shared, only the look differs. `metro` is the
+    // Windows Phone keyboard; `channel` dresses the same keyboard in a bright console-menu style
+    // (pinstriped silver, rounded tiles, a curved bottom bar). The flag is com.metrokeyboard.ui.Skin.
+    flavorDimensions += "skin"
+    productFlavors {
+        create("metro") {
+            dimension = "skin"
+        }
+        create("channel") {
+            dimension = "skin"
+            applicationIdSuffix = ".channel"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -78,5 +92,7 @@ android {
 
 dependencies {
     implementation(files(sherpaAar))
+    // sign-in chips from the autofill service in the bar (Android 11+ inline suggestions)
+    implementation("androidx.autofill:autofill:1.1.0")
     testImplementation("junit:junit:4.13.2")
 }
