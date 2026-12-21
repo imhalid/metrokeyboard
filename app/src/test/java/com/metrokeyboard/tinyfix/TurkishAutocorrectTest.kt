@@ -18,9 +18,9 @@ class TurkishAutocorrectTest {
     companion object {
         val engine: TurkishAutocorrect by lazy {
             TurkishAutocorrect.load(
-                TinyfixAssets.mapFile(File(TinyfixTestData.assetsDir, "lexicon.bin")),
-                TinyfixAssets.mapFile(File(TinyfixTestData.assetsDir, "morph.bin")),
-                File(TinyfixTestData.assetsDir, "known.tsv").readText(),
+                TinyfixAssets.mapFile(File(TinyfixTestData.modelDir, "lexicon.bin")),
+                TinyfixAssets.mapFile(File(TinyfixTestData.modelDir, "morph.bin")),
+                File(TinyfixTestData.modelDir, "known.tsv").readText(),
             )
         }
     }
@@ -148,9 +148,9 @@ class TurkishAutocorrectTest {
         val before = used()
         val t0 = System.nanoTime()
         val fresh = TurkishAutocorrect.load(
-            TinyfixAssets.mapFile(File(TinyfixTestData.assetsDir, "lexicon.bin")),
-            TinyfixAssets.mapFile(File(TinyfixTestData.assetsDir, "morph.bin")),
-            File(TinyfixTestData.assetsDir, "known.tsv").readText(),
+            TinyfixAssets.mapFile(File(TinyfixTestData.modelDir, "lexicon.bin")),
+            TinyfixAssets.mapFile(File(TinyfixTestData.modelDir, "morph.bin")),
+            File(TinyfixTestData.modelDir, "known.tsv").readText(),
         )
         val loadMs = (System.nanoTime() - t0) / 1e6
         val after = used()

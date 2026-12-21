@@ -7,7 +7,10 @@ import java.io.File
 
 /** Shared data for the tinyfix port tests. Unit tests run with the app module as working directory. */
 object TinyfixTestData {
+    /** what ships in the APK: the sentence-context model */
     val assetsDir = File("src/main/assets/tinyfix")
+    /** what the phone downloads (ModelPacks): lexicon.bin, morph.bin, known.tsv, kept in the repo for the tests */
+    val modelDir = File("models/tinyfix-tr")
     val goldenDir = File("src/test/resources/tinyfix/golden")
     val fixturesDir = File(goldenDir, "fixtures")
     val dictDir = File(fixturesDir, "dict")
@@ -24,7 +27,7 @@ object TinyfixTestData {
     /** lexicon.bin from Hugging Face (memory-mapped like on device). */
     val lexicon: Lexicon by lazy {
         val t = System.nanoTime()
-        val lex = Lexicon.fromBinary(TinyfixAssets.mapFile(File(assetsDir, "lexicon.bin")))
+        val lex = Lexicon.fromBinary(TinyfixAssets.mapFile(File(TinyfixTestData.modelDir, "lexicon.bin")))
         lexiconLoadMs = (System.nanoTime() - t) / 1e6
         lex
     }
@@ -32,7 +35,7 @@ object TinyfixTestData {
     /** morph.bin from Hugging Face. */
     val morph: TurkishMorphology by lazy {
         val t = System.nanoTime()
-        val m = TurkishMorphology.fromBinary(TinyfixAssets.mapFile(File(assetsDir, "morph.bin")))
+        val m = TurkishMorphology.fromBinary(TinyfixAssets.mapFile(File(TinyfixTestData.modelDir, "morph.bin")))
         morphLoadMs = (System.nanoTime() - t) / 1e6
         m
     }

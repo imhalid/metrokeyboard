@@ -181,7 +181,7 @@ class ContextPassTest {
     @Test
     fun inspectFlagsOnShippedDataAndContextRerank() {
         val corrector = Corrector(TinyfixTestData.lexicon, Settings.CAREFUL,
-            KnownMisspellings.fromTsv(File(TinyfixTestData.assetsDir, "known.tsv").readText()), TinyfixTestData.morph)
+            KnownMisspellings.fromTsv(File(TinyfixTestData.modelDir, "known.tsv").readText()), TinyfixTestData.morph)
         val userSentence = "ben şimdi mesela bir düzenleme yapıyorum ancak bazen metinleri duzenblemiyor yani çok basit kelime harf " +
             "hatalarını duzenlemniyor bka burada mesela."
         val inspected = corrector.inspect(userSentence)

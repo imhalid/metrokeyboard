@@ -8,3 +8,6 @@ local.properties
 __pycache__/
 *.pid
 tools/.cache/
+*.jks
+*.keystore
+keystore.properties

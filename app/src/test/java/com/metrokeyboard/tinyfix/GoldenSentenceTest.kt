@@ -23,7 +23,7 @@ class GoldenSentenceTest {
     fun sentenceRulesMatchTypeScript() {
         val lex = TinyfixTestData.lexicon
         val morph = TinyfixTestData.morph
-        val known = KnownMisspellings.fromTsv(File(TinyfixTestData.assetsDir, "known.tsv").readText())
+        val known = KnownMisspellings.fromTsv(File(TinyfixTestData.modelDir, "known.tsv").readText())
         val resources = SentenceResources(
             known = known,
             capitalShare = { lex.capitalShare(it) },

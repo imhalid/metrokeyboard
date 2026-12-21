@@ -36,8 +36,10 @@ class Tinyfix(
     /** the sentence-context model; null until loaded (or when turned off) */
     @Volatile var contextModel: ContextScorer? = null
         set(v) {
-            field = v
-            withLock(LONG_WAIT) { engine.contextScorer = v }
+            withLock(LONG_WAIT) {
+                engine.contextScorer = v
+                field = v
+            }
         }
 
     /** words added to the ignore list by [ignore], so a reset can take them out again */

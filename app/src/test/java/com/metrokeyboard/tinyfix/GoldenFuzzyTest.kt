@@ -88,5 +88,5 @@ class GoldenFuzzyTest {
 }
 
 private object TinyfixAssetsFile {
-    fun bytes(name: String): ByteArray = java.io.File(TinyfixTestData.assetsDir, name).readBytes()
+    fun bytes(name: String): ByteArray = java.io.File(TinyfixTestData.modelDir, name).readBytes()
 }

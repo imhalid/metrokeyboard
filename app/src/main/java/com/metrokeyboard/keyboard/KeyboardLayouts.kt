@@ -14,6 +14,7 @@ enum class KeyType {
     ALPHA,      // "abc"
     SYMBOL_PAGE,// "1/2" <-> "2/2"
     EMOJI,
+    GLOBE,      // switch to another keyboard (input method)
     T9,         // phone keypad key: output is the digit, label the letters
     T9_NEXT,    // next word for the same T9 keys
 }
@@ -160,8 +161,12 @@ object Layouts {
         modeKey: KeyDef,
         field: FieldKind,
         spaceLabel: String,
+        /** a key at the far left that switches to another keyboard (input method) */
+        globe: Boolean = false,
     ): RowDef {
-        val keys = mutableListOf(modeKey)
+        val keys = mutableListOf<KeyDef>()
+        if (globe) keys += KeyDef(KeyType.GLOBE, width = 1f)
+        keys += modeKey
         when (field) {
             FieldKind.EMAIL -> {
                 keys += sym("@")

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Metro Keyboard</string>
-    <string name="ime_name">Metro Keyboard</string>
-    <string name="spell_name">Metro Keyboard spell checker</string>
+    <string name="app_name">TileType Keyboard</string>
+    <string name="ime_name">TileType Keyboard</string>
+    <string name="spell_name">TileType Keyboard spell checker</string>
     <string name="subtype_en">English (US)</string>
     <string name="subtype_tr">Türkçe</string>
 </resources>

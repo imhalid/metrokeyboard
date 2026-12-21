@@ -67,9 +67,9 @@ class TinyfixTimingTest {
     @Test fun timings() {
         val t0 = System.nanoTime()
         val tf = Tinyfix.load(
-            TinyfixAssets.mapFile(File(dir, "lexicon.bin")),
-            TinyfixAssets.mapFile(File(dir, "morph.bin")),
-            File(dir, "known.tsv").readText(),
+            TinyfixAssets.mapFile(File(TinyfixTestData.modelDir, "lexicon.bin")),
+            TinyfixAssets.mapFile(File(TinyfixTestData.modelDir, "morph.bin")),
+            File(TinyfixTestData.modelDir, "known.tsv").readText(),
         )
         val loadMs = (System.nanoTime() - t0) / 1e6
         // TinyfixAssets.contextModel needs an AssetManager: the same files, read directly

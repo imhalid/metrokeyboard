@@ -75,6 +75,8 @@ data class Settings(
     var contextCheck: Boolean = true,
     /** Turkish: tinyfix's sentence rules (names, abbreviations: "ankara'ya" -> "Ankara'ya", "nato" -> "NATO") */
     var sentenceRules: Boolean = true,
+    /** English: tinyfix-en checks finished sentences for misspellings and real words that don't fit ("form" for "from") */
+    var englishRules: Boolean = true,
 )
 
 class InputLogic(editor: TextSink) {
@@ -152,6 +154,8 @@ class InputLogic(editor: TextSink) {
     var contacts: ContactBook? = null
     /** Turkish spelling engine, set while typing Turkish once it is loaded */
     var tinyfix: Tinyfix? = null
+    /** English spelling and wrong-word engine, set while typing English once it is loaded */
+    var englishFix: TinyfixEn? = null
     var locale: Locale = Locale.US
     /** milliseconds, for how long a sentence pass's change can be undone */
     var clock: () -> Long = { System.currentTimeMillis() }
@@ -303,17 +307,31 @@ class InputLogic(editor: TextSink) {
     }
 
     /**
-     * [w] is a plain word of one of the other languages being typed. Such a word is left exactly as
-     * it is: never autocorrected into this language's nearest word, never rewritten by tinyfix, and
-     * never learned here as if it were a new word of this language.
+     * [w] is a plain word of one of the other languages being typed, and not a word of the active
+     * language itself (shared words like "da"/"de"/"mi" in Turkish or "a"/"in"/"laptop" in English
+     * still belong to the active language and keep its rules). Such a word is never autocorrected
+     * into this language's nearest word, never rewritten by tinyfix, and never learned here.
      */
-    private fun isOtherLanguageWord(w: String): Boolean {
-        if (w.isEmpty()) return false
-        return extraSuggesters.any {
+    private fun isOtherLanguageWord(
+        w: String,
+        main: Suggester? = suggester,
+        mainHistory: UserHistory? = history,
+        extras: List<Suggester> = extraSuggesters,
+    ): Boolean {
+        if (w.isEmpty() || extras.isEmpty()) return false
+        if (main != null) {
+            val l = main.dict.lower(w)
+            if (main.dict.contains(l) || mainHistory?.isLearned(l) == true) return false
+        }
+        return extras.any {
             val lower = it.dict.lower(w)
             it.dict.contains(lower) || it.history?.isLearned(lower) == true
         }
     }
+
+    /** locale-aware key for [kept]: Turkish uses [Turkish.lowerTr] (İ->i, I->ı), English uses Locale.US */
+    private fun keepKey(w: String, loc: Locale = locale): String =
+        if (loc.language == "tr") Turkish.lowerTr(w) else w.lowercase(loc)
 
     private val suggestionsOn get() = settings.suggestions && field.suggestions
     /** the history to write to: none while incognito (reading it for suggestions is fine) */
@@ -321,6 +339,8 @@ class InputLogic(editor: TextSink) {
     private val autoCorrectOn get() = settings.autoCorrect && field.autoCorrect && suggestionsOn
     /** tinyfix is loaded (Turkish), turned on, and this field gets suggestions */
     private val tinyfixOn get() = tinyfix != null && settings.turkishRules && suggestionsOn
+    /** English tinyfix is loaded, turned on, and this field gets suggestions */
+    private val englishOn get() = englishFix != null && settings.englishRules && suggestionsOn
 
     // ---------------------------------------------------------------- keys
 
@@ -500,7 +520,7 @@ class InputLogic(editor: TextSink) {
                     else count { add(TypingStats.Stat.CORRECTIONS_UNDONE, 1) }
                     if (corr.passAt != null) {
                         // the pass judged this sentence: its spans are left alone in this field only
-                        for (o in corr.tinyfix) kept += Turkish.lowerTr(o)
+                        for (o in corr.tinyfix) kept += keepKey(o)
                     } else if (!corr.expansion) {
                         // one word (not a sentence pass's rewritten tail) is protected for the dictionary as well
                         if (corr.typed.none { it.isWhitespace() }) protectWord(corr.typed)
@@ -771,7 +791,7 @@ class InputLogic(editor: TextSink) {
             protectWord(typed)
         }
         // a picked word is the user's choice: the sentence pass leaves it alone
-        if (!composingIsT9 && word.isNotEmpty()) kept += Turkish.lowerTr(word)
+        if (!composingIsT9 && word.isNotEmpty()) kept += keepKey(word)
         if (composing.isEmpty()) {
             // next-word prediction
             val before = sink.textBefore(1)
@@ -907,6 +927,7 @@ class InputLogic(editor: TextSink) {
         lastResult = null
         if (h.learn(lower)) suggester?.dict?.addUserWord(lower)
         tinyfix?.ignore(lower)
+        englishFix?.ignore(lower)
     }
 
     /** the user undid a correction of [word] (or tapped it instead of one): it is left alone from now on */
@@ -915,16 +936,18 @@ class InputLogic(editor: TextSink) {
         val lower = dictLower(word)
         h.protect(lower)
         tinyfix?.ignore(lower)
+        englishFix?.ignore(lower)
     }
 
     /** a span tinyfix changed and the user changed back: never again in this field (and nowhere, unless incognito) */
     private fun keep(original: String) {
-        val lower = Turkish.lowerTr(original)
+        val lower = keepKey(original)
         kept += lower
         val h = recorder ?: return
         // remembered with the protected words (spans too: "hiç bir"), which tinyfix ignores after a restart
         h.protect(lower)
         tinyfix?.ignore(lower)
+        englishFix?.ignore(original)
     }
 
     private fun afterNonWord() {
@@ -1099,7 +1122,7 @@ class InputLogic(editor: TextSink) {
         lastResult = null
         lastCorrection = if (undoable) Correction(token, phrase, separator, expansion = true) else null
         // the sentence pass leaves a shortcut's phrase as it is
-        for (w in phrase.split(' ', '\n')) if (w.isNotEmpty()) kept += Turkish.lowerTr(w)
+        for (w in phrase.split(' ', '\n')) if (w.isNotEmpty()) kept += keepKey(w)
         // a picked phrase lets punctuation attach to it, like a picked word
         autoSpaced = !undoable && separator.isNotEmpty()
         lastCommittedWord = previousWord()
@@ -1224,10 +1247,11 @@ class InputLogic(editor: TextSink) {
         return w.text.substring(0, w.wordStart).also { composingContext = it }
     }
 
-    /** a tinyfix fix the keyboard may apply: nothing the user kept, no shortcut trigger, address or code */
+    /** a tinyfix fix the keyboard may apply: nothing the user kept, no other-language word, no shortcut trigger, address or code */
     private fun usable(fix: TurkishAutocorrect.Fix, window: String): Boolean {
-        val o = Turkish.lowerTr(fix.original)
+        val o = keepKey(fix.original)
         if (o in kept || o.split(' ').any { it in kept }) return false
+        if (fix.original.split(' ').any { isOtherLanguageWord(it) }) return false
         var a = fix.from
         while (a > 0 && !window[a - 1].isWhitespace()) a--
         var b = fix.to
@@ -1294,7 +1318,7 @@ class InputLogic(editor: TextSink) {
     }
 
     private val sentencePassOn get() =
-        tinyfixOn && autoCorrectOn && composing.isEmpty() && !composingIsGesture && !composingIsT9 && !externalComposing
+        (tinyfixOn || englishOn) && autoCorrectOn && composing.isEmpty() && !composingIsGesture && !composingIsT9 && !externalComposing
 
     /**
      * The sentence pass: tinyfix over the last sentence with the words on both sides (and the
@@ -1302,7 +1326,10 @@ class InputLogic(editor: TextSink) {
      * where the text is still exactly what was checked (see [applyPendingFixes]).
      */
     private fun requestSentencePass() {
-        val tf = tinyfix ?: return
+        // Turkish tinyfix while typing Turkish, English tinyfix while typing English
+        val tf = tinyfix?.takeIf { tinyfixOn }
+        val en = englishFix?.takeIf { englishOn && tf == null }
+        if (tf == null && en == null) return
         if (!sentencePassOn || sink.hasSelection() || sink.typed <= 0) return
         // in the middle of a word (text after the cursor) the sentence isn't finished
         if (sink.textAfter(1).let { it.isNotEmpty() && isWordChar(it[0]) }) return
@@ -1323,8 +1350,24 @@ class InputLogic(editor: TextSink) {
         val rules = settings.sentenceRules
         val withModel = settings.contextCheck
         val bg = background
+        // English: common words the keyboard's dictionary knows (above RARE so rare OpenSubtitles typos
+        // are still fixed) and learned words are not looked up as misspellings; words exclusive to the
+        // other languages and the ones the user kept are not touched. Snapshot state for the worker thread.
+        val mainSuggester = suggester
+        val dict = mainSuggester?.dict
+        val hist = history
+        val extras = extraSuggesters.toList()
+        val loc = locale
+        val knownWord = { w: String ->
+            val l = dict?.lower(w) ?: w.lowercase(loc)
+            (dict != null && dict.score(l) >= Suggester.RARE) || hist?.isLearned(l) == true
+        }
+        val skipWord = { w: String ->
+            isOtherLanguageWord(w, main = mainSuggester, mainHistory = hist, extras = extras) || keepKey(w, loc) in kept
+        }
         val work = {
-            val fixes = tf.sentenceFixes(window, priors, rules, withModel)
+            val fixes = if (tf != null) tf.sentenceFixes(window, priors, rules, withModel)
+            else en!!.sentenceFixes(window, skipWord, knownWord)
             val deliver = { onSentenceFixes(seq, window, fixes) }
             if (bg != null) bg.post(deliver) else deliver()
         }
@@ -1362,7 +1405,7 @@ class InputLogic(editor: TextSink) {
         val p = pendingFixes ?: return
         if (composing.isNotEmpty() || composingIsGesture || composingIsT9 || externalComposing) return
         pendingFixes = null
-        if (!tinyfixOn || !autoCorrectOn || sink.hasSelection()) return
+        if (!(tinyfixOn || englishOn) || !autoCorrectOn || sink.hasSelection()) return
         val cur = sink.textBefore(p.window.length + MAX_TYPED_SINCE)
         val at = cur.lastIndexOf(p.window)
         if (at < 0) return

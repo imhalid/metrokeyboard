@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
+import android.inputmethodservice.InputMethodService.Insets
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -20,7 +21,6 @@ import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
-import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.metrokeyboard.engine.ClipboardHistory
@@ -28,6 +28,7 @@ import com.metrokeyboard.engine.FieldOptions
 import com.metrokeyboard.engine.GestureDecoder
 import com.metrokeyboard.engine.InputLogic
 import com.metrokeyboard.engine.Milestone
+import com.metrokeyboard.engine.ModelPacks
 import com.metrokeyboard.engine.Privacy
 import com.metrokeyboard.engine.T9
 import com.metrokeyboard.engine.ShiftState
@@ -36,7 +37,6 @@ import com.metrokeyboard.engine.Suggester
 import com.metrokeyboard.engine.TextNav
 import com.metrokeyboard.engine.TextSink
 import com.metrokeyboard.engine.TypingStats
-import com.metrokeyboard.engine.VoiceText
 import com.metrokeyboard.keyboard.FieldKind
 import com.metrokeyboard.keyboard.KeyDef
 import com.metrokeyboard.keyboard.KeyType
@@ -48,7 +48,7 @@ import com.metrokeyboard.ui.Accents
 import com.metrokeyboard.ui.MetroTheme
 import java.util.concurrent.Executors
 
-class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener, VoiceInput.Listener {
+class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener {
 
     private lateinit var prefs: SharedPreferences
     private lateinit var logic: InputLogic
@@ -58,6 +58,9 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
     private val suggestExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "metro-suggest") }
 
     private var root: FrameLayout? = null
+    /** the keyboard itself under the clear room at the top of the window (see [onComputeInsets]) */
+    private lateinit var body: FrameLayout
+    private val headroomLoc = IntArray(2)
     private lateinit var strip: SuggestionStripView
     private lateinit var keyboard: KeyboardView
     private lateinit var overlay: OverlayView
@@ -68,33 +71,12 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
     private lateinit var clipHistory: ClipboardHistory
     private lateinit var editButton: StripToolbar.ToolButton
     private lateinit var editPanel: EditPanel
-    private lateinit var voiceButton: StripToolbar.ToolButton
     private lateinit var lettersButton: StripToolbar.ToolButton
-    private lateinit var voicePanel: VoicePanel
     private lateinit var banner: MilestoneBanner
     private lateinit var autofill: AutofillStrip
-    /** one-time codes from text messages are offered (setting on, permission given) */
+    /** one-time codes from text messages are offered (direct build only, setting on, permission given) */
     private var smsCodes = false
-    /** when the voice panel started listening (uptime ms), 0 while it isn't */
-    private var listeningSince = 0L
-    private lateinit var voice: VoiceInput
-    /** the text before the cursor when the utterance being dictated started; dictated words go after it */
-    private var voiceBefore = ""
-    /** partial dictated text is showing as composing text */
-    private var voiceComposing = false
-    /** dictated text flows into the editor letter by letter (see [TextStream]) */
-    private val voiceStream = com.metrokeyboard.engine.TextStream()
-    /** what the editor's composing region holds of [voiceStream] right now */
-    private var voiceApplied = ""
-    /** an utterance's final text, committed once it has flowed in */
-    private var voicePendingCommit: String? = null
-    private var voiceTicking = false
-    private var voiceTickAt = 0L
-    /** when this class last changed the editor for dictation (uptime ms) */
-    private var voiceEditAt = 0L
-    /** the session ended with an error: the panel stays to show it */
-    private var voiceFailed = false
-    /** the field is a password: no voice typing */
+    /** the field is a password */
     private var password = false
     /** the editing panel's select toggle; [editAnchor] is the end of the selection that stays put */
     private var editSelecting = false
@@ -122,13 +104,14 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
     private var engineGeometry: KeyboardGeometry? = null
     private var gestureSeq = 0
 
-    private enum class Mode { ALPHA, SYMBOLS, NUMERIC, EMOJI, CLIPBOARD, EDIT, VOICE }
+    private enum class Mode { ALPHA, SYMBOLS, NUMERIC, EMOJI, CLIPBOARD, EDIT }
 
     override fun onCreate() {
         super.onCreate()
         prefs = getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
         logic = InputLogic(sink)
         logic.listener = this
+        ModelPacks.listen(modelsChanged)
         logic.background = object : InputLogic.Background {
             override fun run(task: () -> Unit) { suggestExecutor.execute(task) }
             override fun post(task: () -> Unit) { main.post(task) }
@@ -138,7 +121,6 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         for (l in languages) Engines.get(this, l) { if (l == lang) attachEngine() }
         clipHistory = ClipStore.get(this)
         logic.shortcuts = ShortcutStore.get(this)
-        voice = VoiceInput(this, this)
         // the default input method may read the clipboard in the background (Android 10+)
         clipboard = (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)?.also {
             it.addPrimaryClipChangedListener(clipListener)
@@ -158,6 +140,7 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         s.turkishRules = prefs.getBoolean(Prefs.TINYFIX, true)
         s.contextCheck = prefs.getBoolean(Prefs.TINYFIX_CONTEXT, true)
         s.sentenceRules = prefs.getBoolean(Prefs.TINYFIX_SENTENCE, true)
+        s.englishRules = prefs.getBoolean(Prefs.TINYFIX_EN, true)
         logic.stats = if (prefs.getBoolean(Prefs.STATS, true)) StatsStore.get(this) else null
         bothLanguages = prefs.getBoolean(Prefs.BOTH_LANGUAGES, false)
         theme = Prefs.theme(this, prefs)
@@ -169,8 +152,8 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
             logic.contacts = null
             if (!PhoneData.contacts.isEmpty()) PhoneData.forgetContacts(this)
         }
-        smsCodes = PhoneData.smsCodesOn(this, prefs)
-        if (!smsCodes && PhoneData.latestCode != null) PhoneData.forgetCodes(this)
+        smsCodes = SmsSupport.isOn(this, prefs)
+        if (!smsCodes && SmsSupport.latestCode != null) SmsSupport.forget(this)
     }
 
     // ------------------------------------------------------------------ views
@@ -192,10 +175,12 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         emoji.onBackspaceRepeat = { on -> if (on) startEmojiRepeat() else stopEmojiRepeat() }
         toolbar = StripToolbar(ctx)
         toolbar.onClipPick = { text -> clipHistory.markFreshUsed(); paste(text) }
-        toolbar.onCodePick = { code ->
-            PhoneData.freshCode()?.let { PhoneData.markUsed(it) }
-            paste(code)
-            updateToolbar()
+        if (SmsSupport.ENABLED) {
+            toolbar.onCodePick = { code ->
+                SmsSupport.freshCode()?.let { SmsSupport.markUsed(it) }
+                paste(code)
+                updateToolbar()
+            }
         }
         clipButton = toolbar.addButton("clipboard", StripIcons.clipboard) {
             feedback(KeyType.CHAR)
@@ -205,17 +190,10 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
             feedback(KeyType.CHAR)
             if (mode == Mode.EDIT) backToKeys() else setMode(Mode.EDIT)
         }
-        voiceButton = toolbar.addButton("voice typing", StripIcons.microphone) {
-            feedback(KeyType.CHAR)
-            if (mode == Mode.VOICE) stopVoice() else startVoice()
-        }
         lettersButton = toolbar.addEndButton("switch letter keys", StripIcons.toT9) {
             feedback(KeyType.CHAR)
             toggleT9()
         }
-        voicePanel = VoicePanel(ctx)
-        voicePanel.onButton = { feedback(KeyType.CHAR); if (voice.active) voice.stop() else startVoice() }
-        voicePanel.onBackToLetters = { feedback(KeyType.CHAR); stopVoice() }
         editPanel = EditPanel(ctx)
         editPanel.onAction = { a -> onEditAction(a) }
         editPanel.onSelectToggle = { setEditSelecting(!editSelecting) }
@@ -241,17 +219,23 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         keys.addView(emoji, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         keys.addView(clipPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         keys.addView(editPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        keys.addView(voicePanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        voicePanel.visibility = View.GONE
         emoji.visibility = View.GONE
         clipPanel.visibility = View.GONE
         editPanel.visibility = View.GONE
         column.addView(keys, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        // The window reaches a little above the keyboard: clear room where the accent popup of a
+        // top-row key opens out whole. It isn't part of the keyboard's space (the app keeps it and its
+        // touches, see onComputeInsets); only the overlay draws there.
         val r = FrameLayout(ctx)
-        r.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        body = FrameLayout(ctx)
+        body.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        r.addView(body, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (HEADROOM_DP * resources.displayMetrics.density).toInt()
+        })
         r.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        r.setOnApplyWindowInsetsListener { v, insets ->
+        overlay.dimTopOf = body
+        body.setOnApplyWindowInsetsListener { v, insets ->
             val bottom = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom
             else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
             v.setPadding(0, 0, 0, bottom)
@@ -268,8 +252,8 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         // every field focus lands here: only touch what actually changed, so showing the keyboard
         // doesn't re-layout and re-render the whole window
         if (keyboard.theme != theme) {
-            if (com.metrokeyboard.ui.Skin.CHANNEL) root!!.background = ChannelField(theme, resources.displayMetrics.density, footerOf = root)
-            else root!!.setBackgroundColor(theme.background)
+            if (com.metrokeyboard.ui.Skin.CHANNEL) body.background = ChannelField(theme, resources.displayMetrics.density, footerOf = body)
+            else body.setBackgroundColor(theme.background)
             keyboard.theme = theme
         }
         if (strip.theme != theme) strip.theme = theme
@@ -279,14 +263,33 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         emoji.applyTheme(theme)
         clipPanel.applyTheme(theme)
         editPanel.applyTheme(theme)
-        voicePanel.applyTheme(theme)
         keyboard.gestureEnabled = prefs.getBoolean(Prefs.WORD_FLOW, true)
         keyboard.previewEnabled = prefs.getBoolean(Prefs.PREVIEW, true)
+        keyboard.colorKeys = prefs.getBoolean(Prefs.COLOR_KEYS, true)
         val rowHeight = Prefs.rowHeight(prefs) * if (isLandscape()) 0.72f else 1f
         if (keyboard.rowHeightDp != rowHeight) keyboard.rowHeightDp = rowHeight
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
+
+    /**
+     * The app's space ends at the top of the keyboard, not of the window: the clear room above it
+     * belongs to the app, and so do its touches, except while an accent popup stands open there.
+     */
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        val r = root ?: return
+        if (!isInputViewShown || body.height == 0) return
+        r.getLocationInWindow(headroomLoc)
+        val rootTop = headroomLoc[1]
+        body.getLocationInWindow(headroomLoc)
+        val top = headroomLoc[1]
+        outInsets.contentTopInsets = top
+        outInsets.visibleTopInsets = top
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        val touchTop = if (keyboard.popupWaitsForTap()) rootTop else top
+        outInsets.touchableRegion.set(0, touchTop, r.width, top + body.height)
+    }
 
     private fun isLandscape() =
         resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -329,8 +332,6 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
             else -> FieldKind.TEXT
         }
         password = Privacy.isPassword(info?.inputType ?: 0)
-        // a new field: dictation into the previous one ends
-        endVoice()
         incognito = info != null && Privacy.isIncognito(info.inputType, info.imeOptions)
         val plainText = cls == InputType.TYPE_CLASS_TEXT && field == FieldKind.TEXT && !password
         val noSuggest = flags and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
@@ -361,32 +362,31 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         logic.startInput(fieldOptions)
         if (!fieldOptions.suggestions) strip.setItems(emptyList())
         if (smsCodes) {
-            PhoneData.onCode = { updateToolbar() }
-            PhoneData.watchSms(this)
+            SmsSupport.onCode = { updateToolbar() }
+            SmsSupport.watch(this)
         }
         updateToolbar()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
-        endVoice()
         if (root != null) banner.hide()
         main.removeCallbacks(typingPause)
-        PhoneData.stopWatchingSms(this)
-        PhoneData.onCode = null
-        // the recogniser holds tens of megabytes: free it while the keyboard is hidden
-        voice.release()
+        if (SmsSupport.ENABLED) {
+            SmsSupport.stop(this)
+            SmsSupport.onCode = null
+        }
         currentInputConnection?.finishComposingText()
         Engines.save(this)
         StatsStore.save(this)
     }
 
     override fun onDestroy() {
+        ModelPacks.unlisten(modelsChanged)
         clipboard?.removePrimaryClipChangedListener(clipListener)
-        voice.shutdown()
         main.removeCallbacks(chipExpiry)
         main.removeCallbacks(codeExpiry)
-        PhoneData.stopWatchingSms(this)
+        if (SmsSupport.ENABLED) SmsSupport.stop(this)
         Engines.save(this)
         StatsStore.save(this)
         gestureExecutor.shutdownNow()
@@ -425,12 +425,10 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         val emojiOn = mode == Mode.EMOJI
         val clipOn = mode == Mode.CLIPBOARD
         val editOn = mode == Mode.EDIT
-        val voiceOn = mode == Mode.VOICE
         emoji.visibility = if (emojiOn) View.VISIBLE else View.GONE
         clipPanel.visibility = if (clipOn) View.VISIBLE else View.GONE
         editPanel.visibility = if (editOn) View.VISIBLE else View.GONE
-        voicePanel.visibility = if (voiceOn) View.VISIBLE else View.GONE
-        keyboard.visibility = if (emojiOn || clipOn || editOn || voiceOn) View.INVISIBLE else View.VISIBLE
+        keyboard.visibility = if (emojiOn || clipOn || editOn) View.INVISIBLE else View.VISIBLE
         val panelHeight = keyboard.measuredHeight.takeIf { it > 0 } ?: (layout.rows.size * Prefs.rowHeight(prefs) * resources.displayMetrics.density).toInt()
         if (emojiOn) {
             emoji.panelHeight = panelHeight
@@ -441,7 +439,6 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
             clipPanel.refresh()
         }
         if (editOn) editPanel.panelHeight = panelHeight
-        if (voiceOn) voicePanel.panelHeight = panelHeight
         keyboard.shift = logic.shift
         updateToolbar()
     }
@@ -452,8 +449,6 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
 
     private fun setMode(m: Mode) {
         if (m != Mode.EDIT) setEditSelecting(false)
-        // leaving the voice panel stops listening; what was said is still typed
-        if (m != Mode.VOICE && voice.active) voice.stop()
         mode = m
         symbolTyped = false
         rebuildLayout()
@@ -516,6 +511,7 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
 
     private fun attachEngine() {
         attachTinyfix()
+        attachEnglishFix()
         val b = Engines.peek(lang)
         if (b == null) {
             logic.suggester = null
@@ -559,6 +555,13 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         extraDecoders = if (g == null) emptyList() else bundles.map { GestureDecoder(it.dict, g, it.history) }
     }
 
+    /** a spelling model was downloaded or deleted: take it up, or let go of it */
+    private val modelsChanged: (ModelPacks.Pack) -> Unit = { p ->
+        if (ModelPacks.state(this, p) !is ModelPacks.State.Downloading) {
+            if (p == ModelPacks.TURKISH) attachTinyfix() else attachEnglishFix()
+        }
+    }
+
     /** tinyfix for Turkish (with the context model while its setting is on); the dictionary alone until it is loaded */
     private fun attachTinyfix() {
         val s = logic.settings
@@ -572,6 +575,19 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
             Engines.tinyfix(this) { loaded -> if (lang == Engines.TINYFIX_LANG && logic.settings.turkishRules) logic.tinyfix = loaded; Engines.useContextModel(this, logic.settings.contextCheck) }
         } else if (s.contextCheck != (tf.contextModel != null)) {
             Engines.useContextModel(this, s.contextCheck)
+        }
+    }
+
+    /** English tinyfix (spelling and wrong words) while the keyboard is in English and its setting is on */
+    private fun attachEnglishFix() {
+        if (lang != Engines.ENGLISH_FIX_LANG || !logic.settings.englishRules) {
+            logic.englishFix = null
+            return
+        }
+        val en = Engines.englishFix
+        logic.englishFix = en
+        if (en == null) {
+            Engines.englishFix(this) { loaded -> if (lang == Engines.ENGLISH_FIX_LANG && logic.settings.englishRules) logic.englishFix = loaded }
         }
     }
 
@@ -622,6 +638,7 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
             KeyType.ALPHA -> backToKeys()
             KeyType.SYMBOL_PAGE -> { symbolPage = 1 - symbolPage; rebuildLayout() }
             KeyType.EMOJI -> setMode(Mode.EMOJI)
+            KeyType.GLOBE -> switchKeyboard()
             KeyType.T9 -> if (key.output == "1") logic.onT9Punct(SystemClock.uptimeMillis()) else logic.onT9Key(key.output[0])
             KeyType.T9_NEXT -> logic.onT9Next()
         }
@@ -661,8 +678,40 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
 
     override fun onSpaceSwipe(direction: Int) = switchLanguage(direction)
 
-    override fun onSpaceLongPress() {
-        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+    /** the globe key: the next keyboard of the phone, or the list of them when there is no next one */
+    override fun onKeyboardPicker() = showKeyboardPicker()
+
+    private fun switchKeyboard() {
+        val switched = runCatching { switchToNextInputMethod(false) }.getOrDefault(false)
+        if (!switched) showKeyboardPicker()
+    }
+
+    private fun showKeyboardPicker() {
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker()
+    }
+
+    /** space held: the caret lifts (a tick under the finger) and follows it until the finger is let go */
+    override fun onCursorModeStart() {
+        // the word being typed stays as it is
+        logic.onCursorMovedExternally()
+        currentInputConnection?.finishComposingText()
+        keyboard.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    override fun onCursorMove(steps: Int) {
+        val ic = currentInputConnection ?: return
+        val key = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        repeat(kotlin.math.abs(steps)) {
+            // stop at the ends of the text so the focus doesn't jump to another field
+            val room = if (steps < 0) ic.getTextBeforeCursor(1, 0) else ic.getTextAfterCursor(1, 0)
+            if (room != null && room.isEmpty() && selStart == selEnd) return
+            sendEditKey(key)
+            if (prefs.getBoolean(Prefs.VIBRATE, true)) keyboard.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
+    override fun onCursorModeEnd() {
+        logic.onCursorMovedExternally()
     }
 
     override fun onKeyDownFeedback(key: KeyDef) = feedback(key.type)
@@ -819,197 +868,6 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         return true
     }
 
-    // ------------------------------------------------------------------ voice typing
-
-    /** seda understands Turkish only: the microphone is there while the keyboard is in Turkish, in text fields */
-    private fun voiceOffered() = lang == "tr" && !password && field == FieldKind.TEXT && VoiceModels.nativeSupported(this)
-
-    private fun startVoice() {
-        // a session that is still finishing delivers its words first
-        if (!voiceOffered() || voice.active) return
-        if (!VoiceModels.hasPermission(this)) {
-            // an input method can't ask for a permission itself: settings asks
-            startActivity(
-                android.content.Intent(this, com.metrokeyboard.ui.SettingsActivity::class.java)
-                    .putExtra(com.metrokeyboard.ui.SettingsActivity.EXTRA_SECTION, com.metrokeyboard.ui.SettingsActivity.SECTION_VOICE)
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            )
-            return
-        }
-        // the word being typed stays as it is
-        logic.onCursorMovedExternally()
-        flushVoice()
-        voiceFailed = false
-        voicePanel.setHeard("")
-        voicePanel.setModel(VoiceModels.best(this).title)
-        voicePanel.setStatus("listening…", listening = true)
-        if (mode != Mode.VOICE) setMode(Mode.VOICE)
-        voice.start()
-    }
-
-    /** back to the keys; listening stops and the last words are still typed */
-    private fun stopVoice() {
-        voice.stop()
-        backToKeys()
-    }
-
-    /** the field goes away: drop the session, keep what is already in the editor */
-    private fun endVoice() {
-        voice.cancel()
-        flushVoice()
-        if (root != null && mode == Mode.VOICE) backToKeys()
-    }
-
-    private val voiceTick = object : Runnable {
-        override fun run() {
-            val now = SystemClock.uptimeMillis()
-            voiceStream.advance(now - voiceTickAt)
-            voiceTickAt = now
-            applyVoiceStream()
-            if (voiceStream.caughtUp) {
-                voiceTicking = false
-                voicePendingCommit?.let { commitVoice(it) }
-            } else {
-                main.postDelayed(this, VOICE_FRAME_MS)
-            }
-        }
-    }
-
-    /** puts what has flowed in so far into the editor as composing text */
-    private fun applyVoiceStream() {
-        val shown = voiceStream.shown
-        if (shown == voiceApplied) return
-        val ic = currentInputConnection ?: return
-        ic.setComposingText(shown, 1)
-        voiceApplied = shown
-        voiceEditAt = SystemClock.uptimeMillis()
-    }
-
-    /** lets [text] flow in from where the editor's dictated text differs from it */
-    private fun streamVoice(text: String) {
-        voiceStream.setTarget(text)
-        // a revision of earlier words shows at once; the new letters follow frame by frame
-        applyVoiceStream()
-        if (!voiceTicking) {
-            voiceTicking = true
-            voiceTickAt = SystemClock.uptimeMillis()
-            main.postDelayed(voiceTick, VOICE_FRAME_MS)
-        }
-    }
-
-    private fun stopVoiceTick() {
-        main.removeCallbacks(voiceTick)
-        voiceTicking = false
-    }
-
-    /** the utterance has flowed in: it becomes plain text */
-    private fun commitVoice(text: String) {
-        stopVoiceTick()
-        currentInputConnection?.commitText(text, 1)
-        voiceEditAt = SystemClock.uptimeMillis()
-        voicePendingCommit = null
-        voiceStream.reset()
-        voiceApplied = ""
-        voiceComposing = false
-        logic.onDictated(text)
-    }
-
-    /** the session ends or restarts: whatever is still flowing is put in at once */
-    private fun flushVoice() {
-        stopVoiceTick()
-        voicePendingCommit?.let { commitVoice(it); return }
-        if (voiceComposing) {
-            val ic = currentInputConnection
-            if (ic != null && voiceStream.target != voiceApplied) ic.setComposingText(voiceStream.target, 1)
-            ic?.finishComposingText()
-            logic.onCursorMovedExternally()
-        }
-        voiceStream.reset()
-        voiceApplied = ""
-        voiceComposing = false
-    }
-
-    private fun voiceText(heard: String): String {
-        val ic = currentInputConnection ?: return ""
-        if (!voiceComposing) voiceBefore = ic.getTextBeforeCursor(VOICE_CONTEXT, 0)?.toString().orEmpty()
-        val capitalise = logic.settings.autoCap && fieldOptions.autoCap
-        return VoiceText.prepare(heard, voiceBefore, capitalise)
-    }
-
-    override fun onVoiceState(state: VoiceInput.State) {
-        // listening time for the statistics: from listening to finishing (or the end)
-        val now = SystemClock.uptimeMillis()
-        if (state == VoiceInput.State.LISTENING) {
-            if (listeningSince == 0L) listeningSince = now
-        } else if (listeningSince != 0L && state != VoiceInput.State.LOADING) {
-            logic.onVoiceListened(now - listeningSince)
-            listeningSince = 0L
-        }
-        if (root == null) return
-        when (state) {
-            VoiceInput.State.LOADING -> voicePanel.setStatus("loading…", listening = true)
-            VoiceInput.State.LISTENING -> voicePanel.setStatus("listening…", listening = true)
-            VoiceInput.State.FINISHING -> voicePanel.setStatus("…", listening = false)
-            VoiceInput.State.IDLE -> {
-                if (mode != Mode.VOICE) return
-                // done: back to the keys, unless there is an error to read
-                if (voiceFailed) voicePanel.setStatus(voicePanelError, listening = false) else backToKeys()
-            }
-        }
-    }
-
-    private var voicePanelError = ""
-
-    override fun onVoicePartial(text: String) {
-        currentInputConnection ?: return
-        lastActionTime = SystemClock.uptimeMillis()
-        // the last utterance is still flowing in: it goes in whole before the next one starts
-        voicePendingCommit?.let { commitVoice(it) }
-        val shown = voiceText(text)
-        if (shown.isEmpty() && !voiceComposing) return
-        // no sentence pass lands while the words are composing
-        logic.onExternalComposing()
-        voiceComposing = shown.isNotEmpty() || voiceApplied.isNotEmpty()
-        streamVoice(shown)
-        if (root != null) voicePanel.setHeard(text)
-    }
-
-    override fun onVoiceFinal(text: String) {
-        currentInputConnection ?: return
-        lastActionTime = SystemClock.uptimeMillis()
-        // a second final before the first has flowed in: the first goes in whole
-        voicePendingCommit?.let { commitVoice(it) }
-        val shown = voiceText(text)
-        if (shown.isEmpty() && !voiceComposing) return
-        // the spelling fixes flow in too; the text is committed once it has all arrived
-        val committed = fixDictated(shown)
-        voiceComposing = true
-        voicePendingCommit = committed
-        streamVoice(committed)
-    }
-
-    /**
-     * Turkish spelling rules for a dictated phrase (apostrophes, de/da, ki, mi, names), behind the
-     * same setting as for typing; the sentence pass after the pause sees it with the context model.
-     */
-    private fun fixDictated(shown: String): String {
-        val tf = logic.tinyfix ?: return shown
-        if (!logic.settings.autoCorrect || !fieldOptions.autoCorrect) return shown
-        val sentence = voiceBefore.substring(InputLogic.sentenceStart(voiceBefore, voiceBefore.length >= VOICE_CONTEXT))
-        return tf.fixPhrase(sentence, shown, logic.settings.sentenceRules)
-    }
-
-    override fun onVoiceLevel(level: Float) {
-        if (root != null && mode == Mode.VOICE) voicePanel.setLevel(level)
-    }
-
-    override fun onVoiceError(message: String) {
-        voiceFailed = true
-        voicePanelError = message
-        flushVoice()
-        if (root != null && mode == Mode.VOICE) voicePanel.setStatus(message, listening = false)
-    }
-
     // ------------------------------------------------------------------ logic listener
 
     override fun onStrip(items: List<StripItem>) {
@@ -1023,8 +881,6 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
     private fun paste(text: String) {
         lastActionTime = SystemClock.uptimeMillis()
         feedback(KeyType.CHAR)
-        // dictation ends first, its words kept: the paste must not replace the words still composing
-        if (voice.active || voiceComposing) endVoice()
         logic.onPaste(text)
     }
 
@@ -1049,27 +905,25 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
     /** the bar shows the toolbar (and the just-copied chip) whenever it has no words to offer */
     private fun updateToolbar() {
         if (root == null) return
-        // the editing and voice panels keep the tools in view (their buttons show they are open)
-        val idle = strip.shown.isEmpty() || mode == Mode.EDIT || mode == Mode.VOICE
+        // the editing panel keeps the tools in view (its button shows it is open)
+        val idle = strip.shown.isEmpty() || mode == Mode.EDIT
         toolbar.visibility = if (idle) View.VISIBLE else View.GONE
         clipButton.active = mode == Mode.CLIPBOARD
         editButton.active = mode == Mode.EDIT
-        voiceButton.active = mode == Mode.VOICE
         val lettersVisible = if (t9Possible()) View.VISIBLE else View.GONE
         if (lettersButton.visibility != lettersVisible) lettersButton.visibility = lettersVisible
         lettersButton.icon = if (useT9()) StripIcons.toQwerty else StripIcons.toT9
-        val voiceVisible = if (voiceOffered()) View.VISIBLE else View.GONE
-        if (voiceButton.visibility != voiceVisible) voiceButton.visibility = voiceVisible
         main.removeCallbacks(chipExpiry)
         val now = System.currentTimeMillis()
         val fresh = if (idle && mode != Mode.CLIPBOARD && prefs.getBoolean(Prefs.CLIPBOARD, true)) clipHistory.fresh(now) else null
         toolbar.setClip(fresh?.text)
         if (fresh != null) main.postDelayed(chipExpiry, (fresh.time + ClipboardHistory.FRESH_MS - now).coerceAtLeast(0L) + 50L)
-        // a one-time code from a message that just arrived
-        main.removeCallbacks(codeExpiry)
-        val code = if (idle && mode != Mode.CLIPBOARD && smsCodes) PhoneData.freshCode(now) else null
-        toolbar.setCode(code?.code)
-        if (code != null) main.postDelayed(codeExpiry, (code.time + PhoneData.CODE_FRESH_MS - now).coerceAtLeast(0L) + 50L)
+        if (SmsSupport.ENABLED) {
+            main.removeCallbacks(codeExpiry)
+            val code = if (idle && mode != Mode.CLIPBOARD && smsCodes) SmsSupport.freshCode(now) else null
+            toolbar.setCode(code?.code)
+            if (code != null) main.postDelayed(codeExpiry, (code.time + SmsSupport.CODE_FRESH_MS - now).coerceAtLeast(0L) + 50L)
+        }
         // sign-in chips from the autofill service cover the tools while there are no words to show
         val autofillVisible = if (autofill.hasChips && strip.shown.isEmpty() &&
             (mode == Mode.ALPHA || mode == Mode.SYMBOLS || mode == Mode.NUMERIC)) View.VISIBLE else View.GONE
@@ -1113,7 +967,7 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
     }
 
     /** about a second without any edit: the typing logic checks the sentence as a whole */
-    private val typingPause = Runnable { if (!voiceComposing) logic.onTypingPause() }
+    private val typingPause = Runnable { logic.onTypingPause() }
 
     // ------------------------------------------------------------------ editor tracking
 
@@ -1121,17 +975,6 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         selStart = newSelStart
         selEnd = newSelEnd
-        // the editor dropped the dictated words' composing region (the user tapped elsewhere)
-        // (updates for this class's own dictation edits arrive a moment later and don't count)
-        if (voiceComposing && candidatesStart == -1 && voiceApplied.isNotEmpty() &&
-            SystemClock.uptimeMillis() - voiceEditAt > 250) {
-            stopVoiceTick()
-            voicePendingCommit = null
-            voiceStream.reset()
-            voiceApplied = ""
-            voiceComposing = false
-            logic.onCursorMovedExternally()
-        }
         val composing = logic.composingText.isNotEmpty()
         val moved = when {
             newSelStart != newSelEnd -> true
@@ -1195,14 +1038,12 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
     }
 
     companion object {
+        /** clear room above the keyboard for accent popups of the top row, two rows of letters high */
+        const val HEADROOM_DP = 96f
         /** ClipDescription.EXTRA_IS_SENSITIVE (API 33), set by apps on older versions as well */
         private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
         /** how much text around the cursor word moves look at */
         private const val EDIT_WINDOW = 256
-        /** how much text before the cursor decides a dictated phrase's capital and space */
-        private const val VOICE_CONTEXT = 64
-        /** one frame of dictated text flowing in */
-        private const val VOICE_FRAME_MS = 16L
         /** this long without an edit counts as a pause in typing (the sentence pass runs) */
         private const val TYPING_PAUSE_MS = 1000L
 

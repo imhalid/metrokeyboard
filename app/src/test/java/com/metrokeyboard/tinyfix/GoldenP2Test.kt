@@ -20,7 +20,7 @@ class GoldenP2Test {
     class GoldRow(val file: String, val id: String, val input: String, val output: String, val corrections: MutableList<GoldCorrection> = ArrayList())
 
     companion object {
-        val known: KnownMisspellings by lazy { KnownMisspellings.fromTsv(File(TinyfixTestData.assetsDir, "known.tsv").readText()) }
+        val known: KnownMisspellings by lazy { KnownMisspellings.fromTsv(File(TinyfixTestData.modelDir, "known.tsv").readText()) }
 
         fun readGolden(name: String, inputs: List<GoldRow>? = null): List<GoldRow> {
             val rows = ArrayList<GoldRow>()

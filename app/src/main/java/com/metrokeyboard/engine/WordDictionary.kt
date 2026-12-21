@@ -134,9 +134,9 @@ class WordDictionary(val language: String) {
         sortedIds = IntArray(order.size) { ids[order[it]]!! }
     }
 
-    fun contains(word: String): Boolean = index.containsKey(lower(word))
+    fun contains(word: String): Boolean = synchronized(this) { index.containsKey(lower(word)) }
 
-    fun score(word: String): Float = index[lower(word)]?.let { scores[it] } ?: 0f
+    fun score(word: String): Float = synchronized(this) { index[lower(word)]?.let { scores[it] } ?: 0f }
 
     fun wordAt(id: Int) = words[id]
     /** every word id in alphabetical order (do not modify) */

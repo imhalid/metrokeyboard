@@ -145,7 +145,7 @@ class Shortcuts {
 object PersonalData {
     data class Content(val words: Map<String, List<String>>, val shortcuts: List<Shortcuts.Entry>)
 
-    const val HEADER = "# metro keyboard: personal dictionary and text shortcuts"
+    const val HEADER = "# tiletype keyboard: personal dictionary and text shortcuts"
 
     /** a word that can join the dictionary: one run of characters with a letter in it, not too long */
     fun isUsableWord(w: String): Boolean =

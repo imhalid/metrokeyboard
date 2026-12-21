@@ -205,6 +205,9 @@ class MilestoneBanner(context: Context) : LinearLayout(context) {
 /** Transparent layer above the strip and keys that draws key previews, accent popups and the Word Flow ink. */
 @SuppressLint("ViewConstructor")
 class OverlayView(context: Context, private val keyboard: KeyboardView) : View(context) {
+    /** the view whose top is where the keyboard's own area begins: dimming stops there */
+    var dimTopOf: View? = null
+
     init {
         isClickable = false
         isFocusable = false
@@ -212,23 +215,44 @@ class OverlayView(context: Context, private val keyboard: KeyboardView) : View(c
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    override fun onDraw(canvas: Canvas) {
-        if (keyboard.visibility != VISIBLE) return
-        // the keyboard is a sibling inside the same root: translate into its coordinates
+    /** where the keyboard sits in this view: it is a sibling inside the same root */
+    private fun keyboardOffsetX(): Float {
         var x = 0f
+        var v: View? = keyboard
+        while (v != null && v !== parent) { x += v.left; v = v.parent as? View }
+        return x
+    }
+
+    private fun keyboardOffsetY(): Float {
         var y = 0f
         var v: View? = keyboard
-        while (v != null && v !== parent) {
-            x += v.left; y += v.top
-            v = v.parent as? View
-        }
+        while (v != null && v !== parent) { y += v.top; v = v.parent as? View }
+        return y
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (keyboard.visibility != VISIBLE) return
         canvas.save()
-        canvas.translate(x, y)
-        keyboard.drawOverlay(canvas)
+        val y = keyboardOffsetY()
+        canvas.translate(keyboardOffsetX(), y)
+        keyboard.drawOverlay(canvas, dimFrom = y - (dimTopOf?.top ?: 0))
         canvas.restore()
     }
 
-    override fun onTouchEvent(event: MotionEvent?) = false
+    /**
+     * Touches pass through, except while an accent popup stands open waiting for a tap: it reaches
+     * up over the suggestion bar, so this layer takes the touch and hands it to the keyboard.
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && !keyboard.popupWaitsForTap()) return false
+        val x = keyboardOffsetX()
+        val y = keyboardOffsetY()
+        event.offsetLocation(-x, -y)
+        keyboard.onTouchEvent(event)
+        event.offsetLocation(x, y)
+        return true
+    }
 
     /** never ask for space: the parent sizes us to the strip + keys in its second (exact) pass */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -569,21 +593,6 @@ object StripIcons {
         c.drawRect(cx - w * 0.45f, top - s * 0.25f, cx + w * 0.45f, top + s * 0.2f, p)
         c.drawLine(cx - w * 0.5f, cy + s * 0.05f, cx + w * 0.5f, cy + s * 0.05f, p)
         c.drawLine(cx - w * 0.5f, cy + s * 0.45f, cx + w * 0.2f, cy + s * 0.45f, p)
-    }
-
-    /** voice typing: a microphone capsule in its cradle, on a stand */
-    val microphone = StripToolbar.Icon { c, cx, cy, s, p ->
-        val w = s * 0.38f
-        val top = cy - s
-        val bottom = cy + s * 0.25f
-        c.drawRoundRect(cx - w, top, cx + w, bottom, w, w, p)
-        // the cradle: a U around the lower half of the capsule
-        val r = s * 0.62f
-        val arcTop = cy - s * 0.55f
-        c.drawArc(cx - r, arcTop - r * 0.1f, cx + r, bottom + r * 0.45f, 0f, 180f, false, p)
-        val stemTop = bottom + r * 0.45f
-        c.drawLine(cx, stemTop, cx, cy + s, p)
-        c.drawLine(cx - s * 0.4f, cy + s, cx + s * 0.4f, cy + s, p)
     }
 
     /** text editing: an I-beam cursor between two small arrowheads */

@@ -1,15 +1,23 @@
 # Metro Keyboard
 
-An Android keyboard (Kotlin) that looks and behaves like the Windows 10 Mobile keyboard. Its only
-third-party library is sherpa-onnx, for offline voice typing; Turkish spelling is tinyfix-tr, ported
-to Kotlin.
+An Android keyboard (Kotlin) that looks and behaves like the Windows 10 Mobile keyboard, completely
+offline and without third-party native runtimes; Turkish spelling is tinyfix-tr and English
+spelling / wrong-word correction is tinyfix, both ported to Kotlin.
+
+The spelling models are not in the APK: settings → languages → *spelling models* downloads them (tinyfix-tr's
+data, 6.0 MB, and tinyfix's English model, 3.4 MB) from Hugging Face at a fixed revision, checks each file's
+size and SHA-256 (`engine/ModelPacks.kt`), and deletes them again. That download is the only time the keyboard
+goes online; without a model it suggests and corrects from its dictionary alone. Tinyfix-tr's sentence-context
+model (`assets/tinyfix/context.tfx`) stays in the APK because it is converted from the published ONNX file
+(`tools/convert_context.py`). The repo keeps the downloaded files in `app/models/` for the unit tests.
 
 ## What it does
 
 - **Metro look**: flat square keys, hairline gaps, Segoe-style labels (Selawik), accent-coloured
   press feedback and key preview, the 20 Windows Phone accent colours, dark / light / system theme.
   Windows 10 Mobile colours (charcoal, lighter function keys), the language shown on the space
-  bar (swipe it to switch). The cursor is moved from the text editing panel in the bar.
+  bar (swipe it to switch; hold it and the caret lifts, then slide left or right to move it). The cursor is also moved from the text editing panel in the bar.
+  A globe key at the far left of the bottom row switches to the phone's next keyboard (hold it for the list).
   Enter (in the accent) and backspace (red) light the keys around them: a soft wash and a brighter
   rim that fade with the distance from the whole edge of the key. A held key lights its neighbours too: the light fades in, stays a moment after
   the key is let go, then fades out.
@@ -26,6 +34,14 @@ to Kotlin.
   Put the cursor at the end of a word written earlier and it is offered corrections again: the text
   only changes when you pick one, and space never corrects a word you wrote and left (type a letter
   into it and it counts as a word being written again).
+- **English spelling and wrong words** (settings → *english spelling and wrong-word fixes*, on by default): a
+  Kotlin port of [tinyfix](https://github.com/cfahlgren1/tinyfix) by Caleb Fahlgren with paperweight's
+  [2 MB model](https://huggingface.co/paperweight/tinyfix) (both MIT), kept apart from the Turkish engine in
+  `engine/tinyfixen/` because they have different authors (credits and file hashes: `assets/tinyfix-en/NOTICE.txt`).
+  When you pause or end a sentence it is read again as a whole: a real word in the wrong place (form → from, their →
+  there, to → too, your → you're) and misspellings are fixed, contractions get their apostrophe. It runs on the phone
+  with a small ONNX interpreter of its own, backspace right after undoes a fix, and words in your dictionary, words
+  of your other language and addresses or code are left alone.
 - **Both languages at once** (settings → *type in both languages at once*, with more than one
   language chosen): the words of every chosen language are suggested, autocorrected and flowed
   together, so you can write türkçe with English words in it without switching. Each language
@@ -43,7 +59,7 @@ to Kotlin.
   for a second, the sentence is checked again with the words on both sides and a small context
   model (`bende geldim` → `ben de geldim`); its changes apply only where the text is still exactly
   as checked, and backspace right after undoes them. Undoing a correction makes tinyfix leave that
-  text alone. Dictated Turkish gets the same rules. Settings: *turkish spelling rules (tinyfix)*,
+  text alone. Settings: *turkish spelling rules (tinyfix)*,
   *check whole sentences with the context model*, *capitalise names and abbreviations (turkish)*
   (all on). Never in passwords, shortcut triggers, addresses or code.
 - **Typing details**: sentence auto-capitalisation, double-tap shift for caps lock, double space
@@ -68,24 +84,13 @@ to Kotlin.
 - **Text shortcuts** (settings → *text shortcuts*): your own `brb` → *be right back*, `@@` → an e-mail
   address. A typed shortcut offers its phrase as the first suggestion; optionally space expands it
   (backspace right after undoes it). They work in private fields too, never in passwords.
-- **Voice typing in Turkish, offline** (microphone in the idle bar while the keyboard is in Türkçe;
-  not in password fields): a panel with a level meter and a stop button replaces the keys, the words
-  appear as you speak and are committed at each pause, with a capital at sentence starts and a space
-  before them as needed. Speech is recognised on the phone by [seda-v0.2](https://huggingface.co/atasoglu/seda-v0.2)
-  models running in sherpa-onnx; nothing is recorded or sent anywhere, and the keyboard itself never
-  goes online. The tiny model (0.64 s chunks, greedy) is built in; settings → *voice typing* asks for
-  the microphone permission, tests it, and downloads bigger packs from Hugging Face (pinned
-  revisions, SHA-256 checked, resumable): the tiny model with its language model (25.3 MB) and
-  seda-v0.2 *balanced* (90.7 MB). The best installed pack is used. Listening stops by itself after
-  8 s without new words. The text is spoken-form (lowercase, no punctuation, numbers as words): seda's
-  formatter model (punctuation, casing, digits) needs ONNX Runtime's Java API and is not used yet.
 - **Typing statistics and milestones** (settings → *typing statistics*): words by how they went in
-  (typed, picked from suggestions, Word Flow, T9, voice, shortcuts), keystrokes saved per method
+  (typed, picked from suggestions, Word Flow, T9, shortcuts), keystrokes saved per method
   (a pick saves the letters not typed, a flowed word its length − 1, T9 the presses of multi-tap
   keypads, a shortcut its phrase − trigger), how far your finger flowed (measured with the screen's
-  density), corrections kept and undone, dictated words and listening time, typing speed (characters
+  density), corrections kept and undone, typing speed (characters
   ÷ 5 per minute of active typing; pauses over 5 s don't count), streaks, the last 30 days as bars, and
-  24 tiered milestones (a short accent banner in the bar when one is reached). Counts only, never text;
+  tiered milestones (a short accent banner in the bar when one is reached). Counts only, never text;
   nothing is counted in password and private fields. Setting *keep typing statistics* (on), *reset
   statistics* on the page.
 - **Personal dictionary** (settings → *personal dictionary*): the learned words per language, with
@@ -123,12 +128,6 @@ adb install -r app/build/outputs/apk/metro/debug/app-metro-debug.apk
 adb install -r app/build/outputs/apk/channel/debug/app-channel-debug.apk
 ```
 
-The APK is for 64-bit ARM phones only (`arm64-v8a`; voice typing's native code). On an x86_64
-emulator build with `-Pemulator`, which adds the x86_64 libraries: ONNX Runtime's ARM code crashes
-under the emulator's ARM translation, so voice typing is offered only where the libraries run
-natively. sherpa-onnx is vendored as the official AAR of its v2.0.4 release
-(`app/libs/sherpa-onnx-2.0.4.aar`, SHA-256 checked before every build).
-
 Open **Metro Keyboard** from the launcher, tap *enable the keyboard*, then *choose metro keyboard*.
 
 ## Tests
@@ -145,11 +144,6 @@ how it was ported and how the keyboard uses it: `docs/tinyfix-port.md`.
 The device test needs the debug build selected as the input method; on an emulator with a
 hardware keyboard also run `adb shell settings put secure show_ime_with_hard_keyboard 1`.
 
-Voice typing on a device or emulator (debug builds): `adb shell am broadcast -n
-com.metrokeyboard/.bench.VoiceProbe --es wav /data/local/tmp/speech.wav [--es pack large]` decodes a
-16 kHz WAV with a pack and logs the text (tag `MetroVoiceProbe`); `--es feed <wav>` makes the
-keyboard's voice typing listen to that recording instead of the microphone (`--es feed ""` undoes it).
-
 ## Credits
 
 - Typeface: Selawik © Microsoft, SIL Open Font License 1.1 (`app/src/main/assets/fonts/OFL-Selawik.txt`).
@@ -158,10 +152,7 @@ keyboard's voice typing listen to that recording instead of the microphone (`--e
   from Turkish Wikipedia (CC BY-SA 4.0) and OpenSubtitles via OPUS (Lison & Tiedemann 2016), see `NOTICE.txt`.
 - Turkish morphology: derived from Zemberek-NLP © 2018 Ahmet A. Akın, Mehmet D. Akın, Apache License 2.0
   (`app/src/main/assets/tinyfix/LICENSE-zemberek.txt`).
-- Voice models: [seda-v0.2-tiny](https://huggingface.co/atasoglu/seda-v0.2-tiny) (built in, unmodified,
-  `app/src/main/assets/voice/seda-v0.2-tiny/NOTICE.txt`) and [seda-v0.2](https://huggingface.co/atasoglu/seda-v0.2)
-  (downloaded) by Ahmet Atasoğlu, CC BY-SA 4.0.
-- Speech recognition: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (k2-fsa), Apache License 2.0,
-  with [ONNX Runtime](https://github.com/microsoft/onnxruntime) (Microsoft), MIT License.
+- English autocorrect (tinyfix by Caleb Fahlgren & model by paperweight, `app/src/main/assets/tinyfix-en/`): MIT
+  License, see `NOTICE.txt`.
 
 Windows and Windows Phone are trademarks of Microsoft; this project is not affiliated with Microsoft.

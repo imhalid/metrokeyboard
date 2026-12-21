@@ -75,7 +75,7 @@ class StatsActivity : MetroPage() {
         row("picked from suggestions", t[Stat.WORDS_SUGGESTED])
         row("word flow", t[Stat.WORDS_FLOW])
         row("t9", t[Stat.WORDS_T9])
-        row("voice", t[Stat.WORDS_VOICE])
+        if (t[Stat.WORDS_VOICE] > 0) row("voice", t[Stat.WORDS_VOICE])
         row("text shortcuts", t[Stat.WORDS_SHORTCUT])
         row("characters typed", t[Stat.CHARS])
 
@@ -99,8 +99,10 @@ class StatsActivity : MetroPage() {
         row("sentence fixes", t[Stat.SENTENCE_FIXES])
         row("undone with backspace", t[Stat.CORRECTIONS_UNDONE])
 
-        section("voice", count(t[Stat.WORDS_VOICE]), "words dictated")
-        row("listening time", StatsFormat.duration(t[Stat.VOICE_MS]))
+        if (t[Stat.WORDS_VOICE] > 0 || t[Stat.VOICE_MS] > 0) {
+            section("voice", count(t[Stat.WORDS_VOICE]), "words dictated")
+            row("listening time", StatsFormat.duration(t[Stat.VOICE_MS]))
+        }
 
         val wpm = t.wpm
         section(

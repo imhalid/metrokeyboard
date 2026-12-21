@@ -38,6 +38,11 @@ import java.text.Collator
  * page title running off the edge like a Windows Phone pivot, plain rows.
  */
 abstract class MetroPage : Activity() {
+    companion object {
+        /** where the name tapped in the settings stood (see [Fly.spec]): the title grows out of it */
+        const val EXTRA_FLY = "fly_from"
+    }
+
     protected lateinit var prefs: SharedPreferences
     protected lateinit var theme: MetroTheme
     /** where rows go: the page's column, or in the channel look the card being filled */
@@ -86,14 +91,66 @@ abstract class MetroPage : Activity() {
         }
         @Suppress("DEPRECATION")
         window.statusBarColor = if (theme.dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
-        text("METRO KEYBOARD", 14f, Fonts.semibold(this), top = 8)
-        text(pageTitle, 56f, Fonts.light(this)).apply {
+        text("TILETYPE KEYBOARD", 14f, Fonts.semibold(this), top = 8)
+        titleView = text(pageTitle, 56f, Fonts.light(this)).apply {
             setSingleLine()
             ellipsize = null
             setHorizontallyScrolling(true)
-            setPadding(0, 0, 0, (8 * dp).toInt())
+            // a little room to the left of the text, so its first letter isn't clipped while it flies
+            val room = (6 * dp).toInt()
+            setPadding(room, 0, 0, (8 * dp).toInt())
+            (layoutParams as LinearLayout.LayoutParams).leftMargin = -room
         }
         buildPage()
+        // the name tapped in the settings grows into this page's title, and the page rises in under it
+        flyFrom = intent.getFloatArrayExtra(EXTRA_FLY)
+        val rest = (0 until column.childCount).map { column.getChildAt(it) }.filter { it !== titleView }
+        rest.forEach { it.alpha = 0f }
+        titleView.alpha = 0f
+        Turnstile.beforeFirstDraw(scroll) {
+            val spec = flyFrom
+            if (spec != null) Fly.from(titleView, spec) else { titleView.alpha = 1f; Fly.contentIn(listOf(titleView), delay = 0) }
+            Fly.contentIn(rest)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { turnBack() }
+        }
+    }
+
+    private var leaving = false
+    private lateinit var titleView: TextView
+    private var flyFrom: FloatArray? = null
+
+    override fun onResume() {
+        super.onResume()
+        leaving = false
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (Skin.CHANNEL) {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        } else turnBack()
+    }
+
+    /** back to the settings: the page turns out, then closes without the system's own animation */
+    private fun turnBack() {
+        if (leaving) return
+        leaving = true
+        currentFocus?.let { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(it.windowToken, 0) }
+        val close = {
+            finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+        // the content sinks away and the title shrinks back into the row it came from
+        val rows = Turnstile.visibleRows(scroll).filter { it !== titleView }
+        val spec = flyFrom
+        if (spec != null && scroll.scrollY < titleView.bottom) {
+            Fly.contentOut(rows)
+            Fly.to(titleView, spec) { close() }
+        } else Fly.contentOut(Turnstile.visibleRows(scroll)) { close() }
     }
 
     protected fun text(s: String, sp: Float, tf: android.graphics.Typeface, top: Int = 0, color: Int = fg, parent: LinearLayout = column): TextView =
@@ -153,25 +210,28 @@ abstract class MetroPage : Activity() {
 
     protected fun toggle(label: String, initial: Boolean, onChange: (Boolean) -> Unit) {
         if (Skin.CHANNEL) { ChannelUi.toggle(this, column, theme, dp, label, initial, onChange); return }
-        text(label, 17f, Fonts.regular(this), top = 14)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val state = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+        // the setting's name, large, with its switch beside it: the switch itself says on or off
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (14 * dp).toInt(), 0, (8 * dp).toInt())
+        }
+        val name = TextView(this).apply {
+            text = label
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             typeface = Fonts.semilight(this@MetroPage)
             setTextColor(fg)
-            text = if (initial) "On" else "Off"
+            includeFontPadding = false
         }
-        val sw = MetroToggle(this, theme.accent, fg).apply { checked = initial; contentDescription = label }
-        row.addView(state, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(sw, LinearLayout.LayoutParams((64 * dp).toInt(), (34 * dp).toInt()))
-        val flip = {
-            sw.checked = !sw.checked
-            state.text = if (sw.checked) "On" else "Off"
-            onChange(sw.checked)
+        val sw = MetroToggle(this, theme.accent, fg, theme).apply {
+            checked = initial
+            contentDescription = label
+            onCheckedChange = { onChange(it) }
         }
-        row.setOnClickListener { flip() }
-        sw.setOnClickListener { flip() }
-        column.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (44 * dp).toInt()))
+        row.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = (16 * dp).toInt() })
+        row.addView(sw, LinearLayout.LayoutParams((64 * dp).toInt(), (30 * dp).toInt()))
+        row.setOnClickListener { sw.toggleUser() }
+        column.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     /** a list row: a main line, an optional second line, and an accent action on the right */
@@ -313,7 +373,7 @@ class DictionaryActivity : MetroPage() {
         note("your words in every language and your text shortcuts, as a plain text file you can keep or move to another phone.")
         button("export") {
             val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
-                .putExtra(Intent.EXTRA_TITLE, "metro-keyboard-dictionary.txt")
+                .putExtra(Intent.EXTRA_TITLE, "tiletype-keyboard-dictionary.txt")
             runCatching { startActivityForResult(i, REQ_EXPORT) }.onFailure { toast("no file picker found") }
         }
         button("import") {

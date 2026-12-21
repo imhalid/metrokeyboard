@@ -82,8 +82,8 @@ class GoldenP1Test {
 
     @Test
     fun timings() {
-        val lexFile = File(TinyfixTestData.assetsDir, "lexicon.bin")
-        val morphFile = File(TinyfixTestData.assetsDir, "morph.bin")
+        val lexFile = File(TinyfixTestData.modelDir, "lexicon.bin")
+        val morphFile = File(TinyfixTestData.modelDir, "morph.bin")
         val words = TinyfixTestData.goldenRows("p1_morph.tsv").map { it[0] }.filter { it.isNotEmpty() }
         val lexWords = TinyfixTestData.goldenRows("p1_lexicon.tsv").filter { it[0] == "W" }.map { it[1] }
 

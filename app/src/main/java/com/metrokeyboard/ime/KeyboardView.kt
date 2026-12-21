@@ -48,7 +48,13 @@ class KeyboardView(context: Context) : View(context) {
         fun onPopupText(text: String)
         fun onGesture(xs: FloatArray, ys: FloatArray, count: Int)
         fun onSpaceSwipe(direction: Int)
-        fun onSpaceLongPress()
+        /** the space bar was held: the caret lifts and follows the finger sideways until [onCursorModeEnd] */
+        fun onCursorModeStart()
+        /** the finger moved the caret by [steps] characters (negative: left) */
+        fun onCursorMove(steps: Int)
+        fun onCursorModeEnd()
+        /** the globe key was held: the list of keyboards */
+        fun onKeyboardPicker()
         fun onKeyDownFeedback(key: KeyDef)
     }
 
@@ -68,6 +74,9 @@ class KeyboardView(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
     var gestureEnabled = true
     var previewEnabled = true
+    /** enter in the accent, backspace red, and pressed keys lighting their neighbours; off: plain grey keys as on Windows 10 Mobile */
+    var colorKeys = true
+        set(v) { if (field != v) { field = v; resetLights(); fades.clear(); invalidateAll() } }
     /** incognito field: a small InPrivate mark on the space bar */
     var incognito = false
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -123,11 +132,19 @@ class KeyboardView(context: Context) : View(context) {
         var consumed = false       // already handled (rolled over by a second finger, popup, repeat ...)
         var repeating = false
         var spaceSwipeDone = false
+        var cursorMode = false     // space held: the finger drags the caret
+        var cursorX = 0f           // x the finger was at on the last move
+        var cursorT = 0L           // and when
+        var cursorAcc = 0f         // caret steps owed but not yet taken (fractions carry over)
         val xs = FloatArray(MAX_POINTS)
         val ys = FloatArray(MAX_POINTS)
         val ts = LongArray(MAX_POINTS)
         var n = 0
     }
+
+    /** true while a held space bar is dragging the caret */
+    private var cursorMode = false
+    private fun setCursorMode(on: Boolean) { if (cursorMode != on) { cursorMode = on; invalidate() } }
 
     private val pointers = SparseArray<Pointer>()
     private val pressed = HashSet<PlacedKey>()
@@ -138,8 +155,22 @@ class KeyboardView(context: Context) : View(context) {
 
     private class Popup(val key: PlacedKey, val items: List<String>, val pointerId: Int) {
         val cells = ArrayList<RectF>()
+        /** the highlighted cell, -1 for none */
         var selected = 0
+        val opened = SystemClock.uptimeMillis()
+        /** the finger went into the popup or along it: lifting it there picks */
+        var moved = false
+        /** lifted without choosing: the popup stays open for a tap, the keyboard dimmed under it */
+        var sticky = false
+        /** the finger tapping a sticky popup */
+        var tapId = -1
+        /** the letter lit while a sticky popup waits */
+        var restSel = 0
     }
+
+    /** a popup fading out after a pick or a dismissal */
+    private var closingPopup: Popup? = null
+    private var closingStart = 0L
 
     // ------------------------------------------------------------------ measuring
 
@@ -183,7 +214,7 @@ class KeyboardView(context: Context) : View(context) {
         for (k in g.keys) drawFace(canvas, k, t)
         val statics = staticLights ?: buildStaticLights(g, t).also { staticLights = it }
         for (ls in statics) drawLight(canvas, ls, 1f)
-        if (drawFades(canvas, g, t)) postInvalidateOnAnimation()
+        if (colorKeys && drawFades(canvas, g, t)) postInvalidateOnAnimation()
         for (k in g.keys) drawKey(canvas, k, t)
         canvas.restore()
     }
@@ -194,7 +225,7 @@ class KeyboardView(context: Context) : View(context) {
      * The keys with a colour of their own, by what they do: enter is the accent (the field's action),
      * backspace red. null: an ordinary key.
      */
-    private fun keyColor(d: KeyDef, t: MetroTheme): Int? = when (d.type) {
+    private fun keyColor(d: KeyDef, t: MetroTheme): Int? = if (!colorKeys) null else when (d.type) {
         KeyType.ENTER -> t.accent
         KeyType.BACKSPACE -> COLOR_DELETE
         else -> null
@@ -388,9 +419,12 @@ class KeyboardView(context: Context) : View(context) {
             KeyType.BACKSPACE -> drawBackspace(c, cx, cy, h, fg)
             KeyType.ENTER -> drawEnter(c, cx, cy, h, fg)
             KeyType.EMOJI -> drawSmiley(c, cx, cy, h, fg)
+            KeyType.GLOBE -> drawGlobe(c, cx, cy, h, fg)
             KeyType.SPACE -> {
                 val sub = if (!onAccent) t.subText else fg
-                if (k.def.label.isNotEmpty()) {
+                if (cursorMode) {
+                    drawLabel(c, CURSOR_LABEL, cx, cy, h * 0.34f, fg, Fonts.regular(context))
+                } else if (k.def.label.isNotEmpty()) {
                     drawLabel(c, k.def.label, cx, cy, h * 0.27f, sub, Fonts.regular(context))
                 }
                 if (incognito) drawIncognito(c, k.right - h * 0.42f, cy, h, sub)
@@ -409,6 +443,10 @@ class KeyboardView(context: Context) : View(context) {
                 val single = label.length == 1
                 val size = if (single) h * 0.40f else h * 0.27f
                 drawLabel(c, label, cx, cy, size, fg, Fonts.regular(context))
+                // Windows 10 Mobile's three dots: hold the key for the other keyboards
+                if (k.def.type == KeyType.SYMBOLS || k.def.type == KeyType.ALPHA) {
+                    drawLabel(c, MORE_DOTS, k.left + h * 0.2f, k.top + h * 0.12f, h * 0.24f, if (onAccent) fg else t.subText, Fonts.regular(context))
+                }
             }
         }
     }
@@ -515,6 +553,17 @@ class KeyboardView(context: Context) : View(context) {
         c.drawArc(rect, 20f, 140f, false, p)
     }
 
+    /** the keyboard switch key: a globe (circle, meridian and equator) */
+    private fun drawGlobe(c: Canvas, cx: Float, cy: Float, h: Float, color: Int) {
+        val r = h * 0.17f
+        val p = icon(color)
+        c.drawCircle(cx, cy, r, p)
+        c.drawLine(cx - r, cy, cx + r, cy, p)
+        rect.set(cx - r * 0.5f, cy - r, cx + r * 0.5f, cy + r)
+        c.drawOval(rect, p)
+        c.drawLine(cx, cy - r, cx, cy + r, p)
+    }
+
     /** InPrivate mark: a hat over a pair of glasses */
     private fun drawIncognito(c: Canvas, cx: Float, cy: Float, h: Float, color: Int) {
         val s = h * 0.13f
@@ -538,54 +587,116 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /** Drawn by the overlay, in this view's coordinate space. */
-    fun drawOverlay(c: Canvas) {
+    /** [dimFrom]: how far above this view the keyboard's area begins (the suggestion bar's top), px */
+    fun drawOverlay(c: Canvas, dimFrom: Float = height * 4f) {
         val t = theme
         c.save()
         c.translate(padX, padTop)
         drawTrail(c, t)
         previewKey?.let { drawPreview(c, it, t) }
-        popup?.let { drawPopup(c, it, t) }
+        drawPopupLayer(c, t, -dimFrom - padTop)
         c.restore()
+    }
+
+    /**
+     * The accent popup as Windows Phone had it: the rest of the keyboard sinks into shadow while the
+     * popup opens out to the right from the held key; it fades away once used.
+     */
+    private fun drawPopupLayer(c: Canvas, t: MetroTheme, dimTop: Float) {
+        val open = popup
+        val shown = open ?: closingPopup ?: return
+        val now = SystemClock.uptimeMillis()
+        val k = if (open != null) ((now - open.opened) / POPUP_OPEN_MS).coerceIn(0f, 1f) else 1f
+        val fade = if (open != null) 1f else 1f - ((now - closingStart) / POPUP_CLOSE_MS).coerceIn(0f, 1f)
+        val dim = (if (t.dark) POPUP_DIM_DARK else POPUP_DIM_LIGHT) * min(1f, k * 1.6f) * fade
+        keyPaint.color = ((255 * dim).toInt() shl 24)
+        // the keyboard and its suggestion bar sink back; the app above them doesn't
+        c.drawRect(-padX, dimTop, width.toFloat(), height.toFloat(), keyPaint)
+        if (Skin.CHANNEL) { if (open != null) channelPopup(c, shown, t) }
+        else drawPopup(c, shown, t, k, fade)
+        if (open == null && fade <= 0f) closingPopup = null
+        else if (k < 1f || open == null) overlay?.postInvalidateOnAnimation()
     }
 
     private fun drawPreview(c: Canvas, k: PlacedKey, t: MetroTheme) {
         if (Skin.CHANNEL) { channelPreview(c, k, t); return }
-        val w = k.width * 1.3f
-        val h = k.height * 1.15f
-        var left = k.centerX - w / 2f
-        left = left.coerceIn(-padX, (geometry?.width ?: width.toFloat()) + padX - w)
-        val bottom = k.top - gapY
+        previewRect(k, previewBox)
         // a hairline frame in the keyboard's background colour, like the gaps between the keys
         val frame = PREVIEW_FRAME_DP * dp
-        rect.set(left - frame, bottom - h - frame, left + w + frame, bottom + frame)
+        rect.set(previewBox.left - frame, previewBox.top - frame, previewBox.right + frame, previewBox.bottom + frame)
         keyPaint.color = t.background
         c.drawRect(rect, keyPaint)
-        rect.set(left, bottom - h, left + w, bottom)
+        rect.set(previewBox)
         keyPaint.color = t.accent
         c.drawRect(rect, keyPaint)
         drawLabel(c, labelFor(k.def), rect.centerX(), rect.centerY(), k.height * 0.55f, 0xFFFFFFFF.toInt(), Fonts.regular(context))
     }
 
-    private fun drawPopup(c: Canvas, p: Popup, t: MetroTheme) {
-        if (Skin.CHANNEL) { channelPopup(c, p, t); return }
-        keyPaint.color = t.popupBorder
-        val bounds = RectF(p.cells.first())
-        for (cell in p.cells) bounds.union(cell)
-        rect.set(bounds.left - dp, bounds.top - dp, bounds.right + dp, bounds.bottom + dp)
-        c.drawRect(rect, keyPaint)
-        keyPaint.color = t.popupBackground
-        c.drawRect(bounds, keyPaint)
-        p.cells.forEachIndexed { i, cell ->
-            val sel = i == p.selected
-            if (sel) {
-                keyPaint.color = t.accent
-                c.drawRect(cell, keyPaint)
+    private val previewBox = RectF()
+    private val popFrame = RectF()
+    private val popStart = RectF()
+    private val popCell = RectF()
+
+    /** where the key preview of [k] stands: a little bigger than the key, just above it */
+    private fun previewRect(k: PlacedKey, out: RectF) {
+        val w = k.width * 1.3f
+        val h = k.height * 1.15f
+        val left = (k.centerX - w / 2f).coerceIn(-padX, (geometry?.width ?: width.toFloat()) + padX - w)
+        val bottom = k.top - gapY
+        out.set(left, bottom - h, left + w, bottom)
+    }
+
+    private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
+
+    private fun ease(x: Float): Float { val u = 1f - x.coerceIn(0f, 1f); return 1f - u * u * u }
+
+    /**
+     * Windows 10 Mobile's accent letters: the held key's preview stays where it is, in the accent,
+     * and the other letters slide out from behind it, one after another, each a tile of its own in
+     * the preview's size and frame. [open] 0..1 as it opens, [fade] 1..0 as it goes.
+     */
+    private fun drawPopup(c: Canvas, p: Popup, t: MetroTheme, open: Float, fade: Float) {
+        val n = p.cells.size
+        val first = p.cells.first()
+        previewRect(p.key, previewBox)
+        val frame = PREVIEW_FRAME_DP * dp
+        // the held letter: from the preview's size to its own (the same, unless the row is crowded)
+        val e0 = ease(open * 1.4f)
+        popFrame.set(
+            lerp(previewBox.left, first.left, e0), lerp(previewBox.top, first.top, e0),
+            lerp(previewBox.right, first.right, e0), lerp(previewBox.bottom, first.bottom, e0),
+        )
+        val stagger = if (n > 1) 0.5f / (n - 1) else 0f
+        // last first, so each slides out from under the ones before it
+        for (i in n - 1 downTo 0) {
+            val cell = p.cells[i]
+            val a: Float
+            if (i == 0) {
+                popCell.set(popFrame)
+                a = fade
+            } else {
+                val e = ease((open - stagger * i) / 0.5f)
+                if (e <= 0f) continue
+                val x = lerp(popFrame.left, cell.left, e)
+                val y = lerp(popFrame.top, cell.top, e)
+                popCell.set(x, y, x + cell.width(), y + cell.height())
+                a = fade * min(1f, e * 2.5f)
             }
+            // a frame in the keyboard's background colour round every tile, like the preview's
+            keyPaint.color = alpha(t.background, a)
+            rect.set(popCell.left - frame, popCell.top - frame, popCell.right + frame, popCell.bottom + frame)
+            c.drawRect(rect, keyPaint)
+            val sel = i == p.selected
+            keyPaint.color = alpha(if (sel) t.accent else t.letterKey, a)
+            c.drawRect(popCell, keyPaint)
             val label = p.items[i].let { if (shift != ShiftState.OFF && p.key.def.isLetter) it.uppercase(locale) else it }
-            val size = if (label.length == 1) p.key.height * 0.40f else p.key.height * 0.27f
-            drawLabel(c, label, cell.centerX(), cell.centerY(), size, if (sel) 0xFFFFFFFF.toInt() else t.text, Fonts.regular(context))
+            val size = if (label.length == 1) p.key.height * 0.55f else p.key.height * 0.3f
+            drawLabel(c, label, popCell.centerX(), popCell.centerY(), size, alpha(if (sel) 0xFFFFFFFF.toInt() else t.text, a), Fonts.regular(context))
         }
     }
+
+    private fun alpha(color: Int, a: Float): Int =
+        (color and 0x00FFFFFF) or (((color ushr 24) * a).toInt().coerceIn(0, 255) shl 24)
 
     private fun drawTrail(c: Canvas, t: MetroTheme) {
         val tr = trail ?: return
@@ -746,8 +857,10 @@ class KeyboardView(context: Context) : View(context) {
             KeyType.BACKSPACE -> drawBackspace(c, cx, cy, h, CHANNEL_DELETE)
             KeyType.ENTER -> drawEnter(c, cx, cy, h, t.accent)
             KeyType.EMOJI -> drawSmiley(c, cx, cy, h, fg)
+            KeyType.GLOBE -> drawGlobe(c, cx, cy, h, fg)
             KeyType.SPACE -> {
-                if (k.def.label.isNotEmpty()) channelText(c, k.def.label, cx, cy, h * 0.25f, maxW, t.subText)
+                if (cursorMode) channelText(c, CURSOR_LABEL, cx, cy, h * 0.32f, maxW, t.accent)
+                else if (k.def.label.isNotEmpty()) channelText(c, k.def.label, cx, cy, h * 0.25f, maxW, t.subText)
                 if (incognito) drawIncognito(c, k.right - h * 0.42f, cy, h, t.subText)
             }
             KeyType.T9 -> {
@@ -877,6 +990,20 @@ class KeyboardView(context: Context) : View(context) {
                 val id = ev.getPointerId(idx)
                 val x = ev.getX(idx) - padX
                 val y = ev.getY(idx) - padTop
+                // an open popup takes the next tap: on a cell it picks, anywhere else it closes
+                val sp = popup
+                if (sp != null && sp.sticky) {
+                    if (sp.tapId == -1) {
+                        val hit = popupCellAt(sp, x, y)
+                        if (hit >= 0) {
+                            sp.tapId = id
+                            sp.selected = hit
+                            actions?.onKeyDownFeedback(sp.key.def)
+                            overlay?.invalidate()
+                        } else closePopup()
+                    }
+                    return true
+                }
                 // rolling: a new finger finishes the keys still held by other fingers
                 for (i in 0 until pointers.size()) {
                     val p = pointers.valueAt(i)
@@ -895,6 +1022,16 @@ class KeyboardView(context: Context) : View(context) {
                 scheduleLongPress(p)
             }
             MotionEvent.ACTION_MOVE -> {
+                val sp = popup
+                if (sp != null && sp.sticky) {
+                    val i = if (sp.tapId >= 0) ev.findPointerIndex(sp.tapId) else -1
+                    if (i >= 0) {
+                        val hit = popupCellAt(sp, ev.getX(i) - padX, ev.getY(i) - padTop)
+                        val sel = if (hit >= 0) hit else sp.restSel
+                        if (sel != sp.selected) { sp.selected = sel; overlay?.invalidate() }
+                    }
+                    return true
+                }
                 for (i in 0 until ev.pointerCount) {
                     val p = pointers[ev.getPointerId(i)] ?: continue
                     // historical points make a smooth trace
@@ -906,6 +1043,15 @@ class KeyboardView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val id = ev.getPointerId(ev.actionIndex)
+                val sp = popup
+                if (sp != null && sp.sticky) {
+                    if (id == sp.tapId) {
+                        val hit = popupCellAt(sp, ev.getX(ev.actionIndex) - padX, ev.getY(ev.actionIndex) - padTop)
+                        if (hit >= 0) commitPopup(sp, hit)
+                        else { sp.tapId = -1; sp.selected = sp.restSel; overlay?.invalidate() }
+                    }
+                    return true
+                }
                 val p = pointers[id] ?: return true
                 pointers.remove(id)
                 onUp(p, ev.getX(ev.actionIndex) - padX, ev.getY(ev.actionIndex) - padTop)
@@ -925,6 +1071,24 @@ class KeyboardView(context: Context) : View(context) {
         val pop = popup
         if (pop != null && pop.pointerId == p.id) {
             updatePopupSelection(pop, x, y)
+            if (pop.selected != 0 || y < pop.key.top) pop.moved = true
+            return
+        }
+        if (p.cursorMode) {
+            // slow, it steps a letter at a time; quick, it covers words: the faster the finger,
+            // the further each millimetre takes the caret
+            val dx = x - p.cursorX
+            val dt = (t - p.cursorT).coerceAtLeast(1L)
+            p.cursorX = x
+            p.cursorT = t
+            val speed = abs(dx) / dt / dp           // dp per millisecond
+            val gain = 1f + ((speed - CURSOR_FAST_FROM) * CURSOR_GAIN).coerceIn(0f, CURSOR_MAX_GAIN)
+            p.cursorAcc += dx / (g.unit * CURSOR_STEP) * gain
+            val n = p.cursorAcc.toInt()
+            if (n != 0) {
+                p.cursorAcc -= n
+                actions?.onCursorMove(n)
+            }
             return
         }
         if (p.consumed) return
@@ -966,18 +1130,23 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun onUp(p: Pointer, x: Float, y: Float) {
         cancelKeyLongPress()
+        if (p.cursorMode) { endCursorMode(p); return }
         val pop = popup
         if (pop != null && pop.pointerId == p.id) {
             updatePopupSelection(pop, x, y)
-            val sel = pop.selected
-            popup = null
             unpress(p.current)
             hidePreview()
-            overlay?.invalidate()
-            if (sel >= 0) {
-                val s = pop.items[sel]
-                actions?.onPopupText(if (shift != ShiftState.OFF && pop.key.def.isLetter) s.uppercase(locale) else s)
+            if (!pop.moved && !Skin.CHANNEL) {
+                // let go where it opened: it stays, waiting for a tap, the held letter still lit
+                pop.sticky = true
+                pop.restSel = pop.selected.coerceAtLeast(0)
+                pop.selected = pop.restSel
+                overlay?.invalidate()
+                // the room above the keyboard now takes touches too
+                overlay?.requestLayout()
+                return
             }
+            if (pop.selected >= 0) commitPopup(pop, pop.selected) else closePopup()
             return
         }
         if (p.gesture) {
@@ -999,14 +1168,28 @@ class KeyboardView(context: Context) : View(context) {
         if (fire && !wasConsumed) actions?.onKey(k.def)
     }
 
+    private fun endCursorMode(p: Pointer) {
+        p.cursorMode = false
+        unpress(p.current)
+        setCursorMode(false)
+        actions?.onCursorModeEnd()
+    }
+
     private fun cancelAll() {
+        val wasSticky = popup?.sticky == true
+        for (i in 0 until pointers.size()) {
+            val p = pointers.valueAt(i)
+            if (p.cursorMode) endCursorMode(p)
+        }
         cancelKeyLongPress()
         stopRepeat()
         pointers.clear()
         pressed.clear()
         popup = null
+        closingPopup = null
         previewKey = null
         trail = null
+        if (wasSticky) overlay?.requestLayout()
         invalidateAll()
     }
 
@@ -1054,10 +1237,21 @@ class KeyboardView(context: Context) : View(context) {
                 actions?.onKey(k.def)
                 handler.postDelayed(repeatRunnable, REPEAT_MS)
             }
-            k.def.type == KeyType.SPACE -> {
+            // the mode key's three dots: held, it lists the phone's keyboards
+            k.def.type == KeyType.GLOBE || k.def.type == KeyType.SYMBOLS || k.def.type == KeyType.ALPHA -> {
                 p.consumed = true
                 unpress(k)
-                actions?.onSpaceLongPress()
+                actions?.onKeyboardPicker()
+            }
+            k.def.type == KeyType.SPACE -> {
+                // the caret lifts: the held space bar now drags it left and right
+                p.consumed = true
+                p.cursorMode = true
+                p.cursorX = if (p.n > 0) p.xs[p.n - 1] else p.downX
+                p.cursorT = SystemClock.uptimeMillis()
+                p.cursorAcc = 0f
+                setCursorMode(true)
+                actions?.onCursorModeStart()
             }
             k.def.popup.isNotEmpty() -> openPopup(p, k)
             k.def.type == KeyType.SHIFT -> {
@@ -1090,28 +1284,65 @@ class KeyboardView(context: Context) : View(context) {
         items += k.def.output
         for (s in k.def.popup) if (s !in items) items += s
         val pop = Popup(k, items, p.id)
-        val cw = max(k.width, g.unit - gapX).let { if (items.any { it.length > 2 }) it * 1.6f else it }
-        val ch = k.height
-        val perRow = max(1, min(items.size, ((g.width) / cw).toInt()))
-        val rows = (items.size + perRow - 1) / perRow
-        val total = perRow * cw
-        // on a split keyboard the popup stays over the key's own half when it fits there
-        val (sideL, sideR) = g.sideBounds(k).let { if (it.second - it.first >= total) it else 0f to g.width }
-        var left = k.centerX - cw / 2f
-        if (left + total > sideR) left = sideR - total
-        if (left < sideL) left = sideL
-        val bottom = k.top - gapY
+        // every letter gets a tile the size of the key preview, side by side with one frame between
+        previewRect(k, previewBox)
+        val frame = PREVIEW_FRAME_DP * dp
+        val ch = previewBox.height()
+        val cw = previewBox.width().let { if (items.any { it.length > 2 }) it * 1.4f else it }
+        // on a split keyboard they stay over the key's own half when they fit there
+        val n = items.size
+        val (sideL, sideR) = g.sideBounds(k).let { if (it.second - it.first >= n * (cw + frame)) it else -padX to g.width + padX }
+        val cx = k.centerX
+        // The held letter stays where its preview stood and the others run out to the right of it,
+        // or to the left when there's more room there; what doesn't fit goes on a row above.
+        val pitch0 = cw + frame
+        val roomRight = sideR - (cx - cw / 2f) + frame
+        val roomLeft = cx + cw / 2f - sideL + frame
+        val fitRight = max(1, (roomRight / pitch0).toInt())
+        val fitLeft = max(1, (roomLeft / pitch0).toInt())
+        val leftward = fitRight < n && fitLeft > fitRight
+        val perRow = min(n, if (leftward) fitLeft else fitRight)
+        val pitch = cw + frame
+        val firstLeft = (cx - cw / 2f).coerceIn(sideL, sideR - cw)
+        val bottom = previewBox.bottom
         for (i in items.indices) {
             val r = i / perRow
             val col = i % perRow
-            val top = bottom - (rows - r) * ch
-            pop.cells += RectF(left + col * cw, top, left + (col + 1) * cw, top + ch)
+            val x = if (leftward) firstLeft - col * pitch else firstLeft + col * pitch
+            // further rows stack upward
+            val top = bottom - ch - r * (ch + frame)
+            pop.cells += RectF(x, top, x + cw, top + ch)
         }
         pop.selected = 0
         p.consumed = true
         hidePreview()
         popup = pop
         overlay?.invalidate()
+    }
+
+    /** an accent popup stays open waiting for a tap (the overlay then passes touches here) */
+    fun popupWaitsForTap(): Boolean = popup?.sticky == true
+
+    /** the cell of a sticky popup under ([x], [y]), with a little room around it; -1 for none */
+    private fun popupCellAt(pop: Popup, x: Float, y: Float): Int {
+        val sx = gapX
+        val sy = 6f * dp
+        return pop.cells.indexOfFirst { x >= it.left - sx && x <= it.right + sx && y >= it.top - sy && y <= it.bottom + sy }
+    }
+
+    private fun commitPopup(pop: Popup, index: Int) {
+        val s = pop.items[index]
+        closePopup()
+        actions?.onPopupText(if (shift != ShiftState.OFF && pop.key.def.isLetter) s.uppercase(locale) else s)
+    }
+
+    private fun closePopup() {
+        val pop = popup ?: return
+        popup = null
+        if (pop.sticky) overlay?.requestLayout()
+        closingPopup = pop
+        closingStart = SystemClock.uptimeMillis()
+        overlay?.postInvalidateOnAnimation()
     }
 
     private fun updatePopupSelection(pop: Popup, x: Float, y: Float) {
@@ -1134,6 +1365,12 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        // the keyboard went away: a popup left open doesn't come back with it
+        if (visibility != VISIBLE && (popup != null || closingPopup != null)) cancelAll()
+    }
+
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         cancelAll()
@@ -1154,6 +1391,19 @@ class KeyboardView(context: Context) : View(context) {
         const val COLOR_DELETE = 0xFFE51400.toInt()
         const val GESTURE_START = 0.6f
         const val LONG_PRESS_MS = 380L
+        /** the caret moves one character per this many key units of slow finger travel */
+        const val CURSOR_STEP = 0.22f
+        /** above this finger speed (dp/ms) the caret speeds up, by this much per dp/ms, up to this many times */
+        const val CURSOR_FAST_FROM = 0.15f
+        const val CURSOR_GAIN = 3f
+        const val CURSOR_MAX_GAIN = 6f
+        /** the accent popup: how long it takes to open out and to fade away, and how dark the keys go under it */
+        const val POPUP_OPEN_MS = 230f
+        const val POPUP_CLOSE_MS = 120f
+        const val POPUP_DIM_DARK = 0.55f
+        const val POPUP_DIM_LIGHT = 0.35f
+        const val MORE_DOTS = "\u2026"
+        const val CURSOR_LABEL = "\u2039     \u203A"
         const val REPEAT_START_MS = 400L
         const val REPEAT_MS = 70L
         const val REPEAT_FAST_MS = 35L

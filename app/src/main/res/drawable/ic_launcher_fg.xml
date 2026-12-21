@@ -1,7 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <!-- a tiny Metro keyboard: three rows of flat keys and a space bar -->
-    <path android:fillColor="#FFFFFF" android:pathData="M30,38h8v8h-8zM40,38h8v8h-8zM50,38h8v8h-8zM60,38h8v8h-8zM70,38h8v8h-8zM35,48h8v8h-8zM45,48h8v8h-8zM55,48h8v8h-8zM65,48h8v8h-8zM30,58h8v8h-8zM40,58h28v8h-28zM70,58h8v8h-8z" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle ambient elevation shadow under the Metro tile grid -->
+    <group android:translateY="1.6">
+        <path
+            android:fillColor="#1400144A"
+            android:pathData="M29,35.5h11v11h-11zM42,35.5h11v11h-11zM55,35.5h11v11h-11zM68,35.5h11v11h-11zM29,48.5h11v11h-11zM42,48.5h11v11h-11zM55,48.5h11v11h-11zM68,48.5h11v11h-11zM29,61.5h11v11h-11zM42,61.5h24v11h-24zM68,61.5h11v11h-11z" />
+    </group>
+    <group android:translateY="0.8">
+        <path
+            android:fillColor="#2400144A"
+            android:pathData="M29,35.5h11v11h-11zM42,35.5h11v11h-11zM55,35.5h11v11h-11zM68,35.5h11v11h-11zM29,48.5h11v11h-11zM42,48.5h11v11h-11zM55,48.5h11v11h-11zM68,48.5h11v11h-11zM29,61.5h11v11h-11zM42,61.5h24v11h-24zM68,61.5h11v11h-11z" />
+    </group>
+
+    <!-- Crisp white Metro keyboard tiles: 4x3 grid with wide space bar -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M29,35.5h11v11h-11zM42,35.5h11v11h-11zM55,35.5h11v11h-11zM68,35.5h11v11h-11zM29,48.5h11v11h-11zM42,48.5h11v11h-11zM55,48.5h11v11h-11zM68,48.5h11v11h-11zM29,61.5h11v11h-11zM42,61.5h24v11h-24z" />
+
+    <!-- Luminous cyan Enter tile at bottom-right -->
+    <path android:pathData="M68,61.5h11v11h-11z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="68"
+                android:startY="61.5"
+                android:endX="79"
+                android:endY="72.5"
+                android:startColor="#FF96F2FF"
+                android:endColor="#FF68E0FF" />
+        </aapt:attr>
+    </path>
 </vector>

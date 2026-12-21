@@ -6,9 +6,12 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import com.metrokeyboard.engine.Tinyfix
+import com.metrokeyboard.engine.TinyfixEn
 import com.metrokeyboard.engine.UserHistory
 import com.metrokeyboard.engine.WordDictionary
+import com.metrokeyboard.engine.ModelPacks
 import com.metrokeyboard.engine.tinyfix.TinyfixAssets
+import com.metrokeyboard.engine.tinyfixen.EnglishTinyfix
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.LinkedBlockingQueue
@@ -80,6 +83,7 @@ object Engines {
             main.post { cbs.forEach { it(b) } }
             // Turkish spelling (tinyfix) follows the dictionary on the same worker
             if (lang == TINYFIX_LANG) loadTinyfix(app)
+            if (lang == ENGLISH_FIX_LANG && englishWanted) loadEnglishFix(app)
         }
     }
 
@@ -123,6 +127,7 @@ object Engines {
         worker.execute {
             for (l in langs) historyFile(app, l).delete()
             if (TINYFIX_LANG in langs) tinyfix?.clearIgnored()
+            if (ENGLISH_FIX_LANG in langs) englishFix?.clearIgnored()
         }
     }
 
@@ -132,6 +137,7 @@ object Engines {
         b.dict.removeUserWord(word)
         // tinyfix may correct it again
         if (b.dict.language == TINYFIX_LANG) tinyfix?.let { tf -> worker.execute { tf.unignore(word) } }
+        if (b.dict.language == ENGLISH_FIX_LANG) englishFix?.let { en -> worker.execute { en.unignore(word) } }
     }
 
     /** a word the user adds to their dictionary by hand (or imports); [word] is already lowercase */
@@ -139,6 +145,7 @@ object Engines {
         val added = b.history.learn(word)
         b.dict.addUserWord(word)
         if (b.dict.language == TINYFIX_LANG) tinyfix?.let { tf -> worker.execute { tf.ignore(word) } }
+        if (b.dict.language == ENGLISH_FIX_LANG) englishFix?.let { en -> worker.execute { en.ignore(word) } }
         return added
     }
 
@@ -154,14 +161,22 @@ object Engines {
 
     /** [cb] (on the main thread) gets tinyfix once it is loaded; starts loading it if needed */
     fun tinyfix(ctx: Context, cb: (Tinyfix) -> Unit) {
-        // checked and queued under the lock the load publishes under, so the callback can't be missed
-        val tf = synchronized(this) { tinyfix.also { if (it == null) tinyfixWaiting += cb } }
+        // checked and queued under the lock the load publishes under, so the callback can't be missed;
+        // not downloaded: the dictionary corrects alone (asked again once the model is downloaded)
+        val tf = synchronized(this) {
+            tinyfix ?: run {
+                if (!ModelPacks.installed(ctx, ModelPacks.TURKISH)) return
+                tinyfixWaiting += cb
+                null
+            }
+        }
         if (tf != null) { cb(tf); return }
         loadTinyfix(ctx.applicationContext)
     }
 
     /** queues the load on [worker] (once); tinyfix is ~6 MB of memory-mapped data plus ~20 MB on the heap */
     private fun loadTinyfix(app: Context) {
+        if (!ModelPacks.installed(app, ModelPacks.TURKISH)) return
         synchronized(this) {
             if (tinyfix != null || tinyfixQueued) return
             tinyfixQueued = true
@@ -169,10 +184,11 @@ object Engines {
         worker.execute {
             val t0 = SystemClock.elapsedRealtime()
             val tf = runCatching {
+                val p = ModelPacks.TURKISH
                 Tinyfix.load(
-                    TinyfixAssets.map(app.assets, "lexicon.bin"),
-                    TinyfixAssets.map(app.assets, "morph.bin"),
-                    TinyfixAssets.text(app.assets, "known.tsv"),
+                    TinyfixAssets.mapFile(ModelPacks.file(app, p, "lexicon.bin")),
+                    TinyfixAssets.mapFile(ModelPacks.file(app, p, "morph.bin")),
+                    ModelPacks.file(app, p, "known.tsv").readText(),
                 )
             }.onFailure { Log.e(TAG, "tinyfix failed to load", it) }.getOrNull()
             Log.i(TAG, "tinyfix loaded in ${SystemClock.elapsedRealtime() - t0} ms")
@@ -209,10 +225,84 @@ object Engines {
 
     /** the user's own words and undone corrections are never corrected by tinyfix */
     private fun syncIgnored(lang: String, b: Bundle) {
+        if (lang == ENGLISH_FIX_LANG) {
+            val en = englishFix ?: return
+            for (w in b.history.learnedWords()) en.ignore(w)
+            for (w in b.history.protectedWords()) en.ignore(w)
+            return
+        }
         if (lang != TINYFIX_LANG) return
         val tf = tinyfix ?: return
         for (w in b.history.learnedWords()) tf.ignore(w)
         for (w in b.history.protectedWords()) tf.ignore(w)
+    }
+
+    // ------------------------------------------------------------------ English spelling and wrong words (tinyfix-en)
+
+    const val ENGLISH_FIX_LANG = "en"
+
+    /** English tinyfix (a port of cfahlgren1/tinyfix with paperweight's model), loaded on [worker]; null until then */
+    @Volatile var englishFix: TinyfixEn? = null
+        private set
+    /** the setting is on: the English dictionary's load goes on to load it, and the keyboard asks for it */
+    @Volatile private var englishWanted = false
+    private var englishQueued = false
+    private val englishWaiting = ArrayList<(TinyfixEn) -> Unit>()
+
+    /** [cb] (on the main thread) gets English tinyfix once it is loaded; starts loading it if needed */
+    fun englishFix(ctx: Context, cb: (TinyfixEn) -> Unit) {
+        englishWanted = true
+        val en = synchronized(this) {
+            englishFix ?: run {
+                if (!ModelPacks.installed(ctx, ModelPacks.ENGLISH)) return
+                englishWaiting += cb
+                null
+            }
+        }
+        if (en != null) { cb(en); return }
+        loadEnglishFix(ctx.applicationContext)
+    }
+
+    /** queues the load on [worker] (once): ~3.5 MB of files, ~20 MB on the heap */
+    private fun loadEnglishFix(app: Context) {
+        if (!ModelPacks.installed(app, ModelPacks.ENGLISH)) return
+        synchronized(this) {
+            if (englishFix != null || englishQueued) return
+            englishQueued = true
+        }
+        worker.execute {
+            val t0 = SystemClock.elapsedRealtime()
+            val en = runCatching {
+                fun file(name: String) = ModelPacks.file(app, ModelPacks.ENGLISH, name)
+                fun text(name: String) = file(name).readText()
+                val model = file("wrong-word.onnx").readBytes()
+                TinyfixEn(
+                    EnglishTinyfix.load(text("words.txt"), model, text("wrong-word-vocab.txt"), text("wrong-word-confusions.txt")),
+                )
+            }.onFailure { Log.e(TAG, "English tinyfix failed to load", it) }.getOrNull()
+            Log.i(TAG, "English tinyfix loaded in ${SystemClock.elapsedRealtime() - t0} ms")
+            val cbs = synchronized(this) {
+                englishFix = en
+                if (en == null) englishQueued = false
+                ArrayList(englishWaiting).also { englishWaiting.clear() }
+            }
+            if (en == null) return@execute
+            peek(ENGLISH_FIX_LANG)?.let { syncIgnored(ENGLISH_FIX_LANG, it) }
+            main.post { cbs.forEach { it(en) } }
+        }
+    }
+
+    /**
+     * Lets go of a pack's engine before its files are deleted: the keyboard and the spell checker stop using it
+     * (they ask again, and find it missing, the next time they look).
+     */
+    fun forget(p: ModelPacks.Pack) {
+        synchronized(this) {
+            when (p) {
+                ModelPacks.TURKISH -> { tinyfix = null; tinyfixQueued = false; tinyfixWaiting.clear() }
+                ModelPacks.ENGLISH -> { englishFix = null; englishQueued = false; englishWaiting.clear() }
+            }
+        }
     }
 
     private const val TAG = "MetroEngines"

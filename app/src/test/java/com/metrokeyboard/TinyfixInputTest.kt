@@ -1,5 +1,7 @@
 package com.metrokeyboard
 
+import com.metrokeyboard.tinyfix.TinyfixTestData
+
 import com.metrokeyboard.engine.FieldOptions
 import com.metrokeyboard.engine.InputLogic
 import com.metrokeyboard.engine.Shortcuts
@@ -20,9 +22,9 @@ class TinyfixInputTest {
 
         val tinyfix: Tinyfix by lazy {
             Tinyfix.load(
-                TinyfixAssets.mapFile(File(dir, "lexicon.bin")),
-                TinyfixAssets.mapFile(File(dir, "morph.bin")),
-                File(dir, "known.tsv").readText(),
+                TinyfixAssets.mapFile(File(TinyfixTestData.modelDir, "lexicon.bin")),
+                TinyfixAssets.mapFile(File(TinyfixTestData.modelDir, "morph.bin")),
+                File(TinyfixTestData.modelDir, "known.tsv").readText(),
             )
         }
     }
@@ -319,5 +321,18 @@ class TinyfixInputTest {
         assertEquals(4, InputLogic.sentenceStart("ab\n\ncd", false))
         assertEquals(0, InputLogic.sentenceStart("3.5 kilo", false))
         assertEquals(4, InputLogic.sentenceStart("ail kelime", true))
+    }
+
+    @Test fun bilingualModeFixesTurkishCliticsAndProtectsEnglishWords() {
+        fun bi() = typist().also { it.logic.extraSuggesters = listOf(Fixtures.suggester("en")) }
+        // "da" and "nato" exist in en.txt too, yet they are Turkish words and still get tinyfix rules
+        assertEquals("Kitabı masada ", bi().type("kitabı masa da ").toString())
+        assertEquals("Hiçbir ", bi().type("hiç bir ").toString())
+        assertEquals("NATO ", bi().type("nato ").toString())
+        // English-only words stay untouched at space AND during the Turkish sentence pass
+        val t = bi().type("download once sure ")
+        assertEquals("Download once sure ", t.toString())
+        t.logic.onTypingPause()
+        assertEquals("Download once sure ", t.toString())
     }
 }
