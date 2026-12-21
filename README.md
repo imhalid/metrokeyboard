@@ -1,158 +1,147 @@
-# Metro Keyboard
+<div align="center">
 
-An Android keyboard (Kotlin) that looks and behaves like the Windows 10 Mobile keyboard, completely
-offline and without third-party native runtimes; Turkish spelling is tinyfix-tr and English
-spelling / wrong-word correction is tinyfix, both ported to Kotlin.
+<img src="docs/images/tanitim-1024x500.png" alt="TileType Keyboard" width="100%" />
 
-The spelling models are not in the APK: settings → languages → *spelling models* downloads them (tinyfix-tr's
-data, 6.0 MB, and tinyfix's English model, 3.4 MB) from Hugging Face at a fixed revision, checks each file's
-size and SHA-256 (`engine/ModelPacks.kt`), and deletes them again. That download is the only time the keyboard
-goes online; without a model it suggests and corrects from its dictionary alone. Tinyfix-tr's sentence-context
-model (`assets/tinyfix/context.tfx`) stays in the APK because it is converted from the published ONNX file
-(`tools/convert_context.py`). The repo keeps the downloaded files in `app/models/` for the unit tests.
+<br />
+<br />
 
-## What it does
+# TileType Keyboard
 
-- **Metro look**: flat square keys, hairline gaps, Segoe-style labels (Selawik), accent-coloured
-  press feedback and key preview, the 20 Windows Phone accent colours, dark / light / system theme.
-  Windows 10 Mobile colours (charcoal, lighter function keys), the language shown on the space
-  bar (swipe it to switch; hold it and the caret lifts, then slide left or right to move it). The cursor is also moved from the text editing panel in the bar.
-  A globe key at the far left of the bottom row switches to the phone's next keyboard (hold it for the list).
-  Enter (in the accent) and backspace (red) light the keys around them: a soft wash and a brighter
-  rim that fade with the distance from the whole edge of the key. A held key lights its neighbours too: the light fades in, stays a moment after
-  the key is let go, then fades out.
-- **Layouts**: English QWERTY, Turkish Q (ğ ü ş ı i ö ç), two symbol pages (1/2, 2/2), emoji panel
-  with categories and recents, phone/number keypad, e-mail (`@`, `.com`) and URL variants.
-- **Word Flow (shape writing)**: slide across the letters; the trace is drawn in the accent colour,
-  the word is inserted with automatic spaces, alternatives appear in the suggestion bar, one
-  backspace removes the whole flowed word.
-- **Text suggestions and autocorrect**: keyboard-aware spelling correction (neighbouring keys,
-  doubled/missed letters, swapped letters, missing apostrophes, missing Turkish accents:
-  `gunaydin` → `günaydın`), completions, next-word predictions learned from your typing,
-  backspace right after a correction undoes it (and the word is left alone afterwards),
-  new words are learned (tap the plain word in the bar, or type it twice).
-  Put the cursor at the end of a word written earlier and it is offered corrections again: the text
-  only changes when you pick one, and space never corrects a word you wrote and left (type a letter
-  into it and it counts as a word being written again).
-- **English spelling and wrong words** (settings → *english spelling and wrong-word fixes*, on by default): a
-  Kotlin port of [tinyfix](https://github.com/cfahlgren1/tinyfix) by Caleb Fahlgren with paperweight's
-  [2 MB model](https://huggingface.co/paperweight/tinyfix) (both MIT), kept apart from the Turkish engine in
-  `engine/tinyfixen/` because they have different authors (credits and file hashes: `assets/tinyfix-en/NOTICE.txt`).
-  When you pause or end a sentence it is read again as a whole: a real word in the wrong place (form → from, their →
-  there, to → too, your → you're) and misspellings are fixed, contractions get their apostrophe. It runs on the phone
-  with a small ONNX interpreter of its own, backspace right after undoes a fix, and words in your dictionary, words
-  of your other language and addresses or code are left alone.
-- **Both languages at once** (settings → *type in both languages at once*, with more than one
-  language chosen): the words of every chosen language are suggested, autocorrected and flowed
-  together, so you can write türkçe with English words in it without switching. Each language
-  ranks a word by how common it is in its own list and the bars are merged on that, so the better
-  word wins whichever language it comes from. A plain word of one language is never corrected into
-  another's, by the dictionary or by tinyfix, and is not learned as a new word. The keys, the
-  capitals and the words learned still follow the language on the space bar: only one alphabet
-  fits on the keys.
-- **Turkish spelling rules (tinyfix)**: in Türkçe, [tinyfix-tr](https://github.com/imhalid/tinyfix-tr)
-  (ported to Kotlin, offline) decides first at each space: apostrophes on names (`ankaraya` →
-  `Ankara'ya`), joined and split words (`hiç bir` → `hiçbir`, `masa da` → `masada`,
-  `geliyormusun` → `geliyor musun`), Turkish letters, known misspellings (`herkez` → `herkes`).
-  Its morphology knows every inflected form, so rare forms are never "corrected" into a dictionary
-  word, and unknown words get its ranked suggestions in the bar. When you end a sentence or pause
-  for a second, the sentence is checked again with the words on both sides and a small context
-  model (`bende geldim` → `ben de geldim`); its changes apply only where the text is still exactly
-  as checked, and backspace right after undoes them. Undoing a correction makes tinyfix leave that
-  text alone. Settings: *turkish spelling rules (tinyfix)*,
-  *check whole sentences with the context model*, *capitalise names and abbreviations (turkish)*
-  (all on). Never in passwords, shortcut triggers, addresses or code.
-- **Typing details**: sentence auto-capitalisation, double-tap shift for caps lock, double space
-  inserts ". ", punctuation attaches to the previous word after a suggestion, long-press for
-  accents and punctuation, backspace repeat, rolling multi-finger typing, Turkish İ/ı casing.
-- **System spell checker**: the same dictionaries underline mistakes in every app.
-- **Clipboard history**: the last 20 text clips (an hour each; pinned ones stay), a chip in the
-  suggestion bar for something just copied, and a clipboard panel (clipboard icon in the idle bar).
-  Clips marked sensitive or copied from password fields are skipped.
-- **InPrivate fields**: in password fields and fields that ask for no personalised learning
-  (incognito tabs), nothing is learned or remembered (words, emoji recents, clips); a small mark on
-  the space bar shows it.
-- **Optional number row** above the letters (setting *show number row*), with superscripts and
-  fractions on long press.
-- **Split keyboard in landscape** (setting *split the keyboard in landscape*, on by default): the
-  letters and symbol pages part into a left and a right half with an empty band in the middle
-  (`q w e r t | y u i o p`, Turkish `q w e r t y | u ı o p ğ ü`), a space key on each side. Word Flow
-  still works across the gap; T9, the number pads and the panels stay full width.
-- **Text editing panel** (cursor icon in the idle bar): arrows with key repeat around a *select*
-  toggle, word left / right, line start / end, select all, cut, copy, paste, undo / redo,
-  delete word.
-- **Text shortcuts** (settings → *text shortcuts*): your own `brb` → *be right back*, `@@` → an e-mail
-  address. A typed shortcut offers its phrase as the first suggestion; optionally space expands it
-  (backspace right after undoes it). They work in private fields too, never in passwords.
-- **Typing statistics and milestones** (settings → *typing statistics*): words by how they went in
-  (typed, picked from suggestions, Word Flow, T9, shortcuts), keystrokes saved per method
-  (a pick saves the letters not typed, a flowed word its length − 1, T9 the presses of multi-tap
-  keypads, a shortcut its phrase − trigger), how far your finger flowed (measured with the screen's
-  density), corrections kept and undone, typing speed (characters
-  ÷ 5 per minute of active typing; pauses over 5 s don't count), streaks, the last 30 days as bars, and
-  tiered milestones (a short accent banner in the bar when one is reached). Counts only, never text;
-  nothing is counted in password and private fields. Setting *keep typing statistics* (on), *reset
-  statistics* on the page.
-- **Personal dictionary** (settings → *personal dictionary*): the learned words per language, with
-  search, delete, add and clear; export / import of all words and shortcuts as a plain text file;
-  import of Android's own personal dictionary (its words, and its shortcuts as text shortcuts).
-- **From your phone** (settings → *from your phone*), each with its own switch:
-  - *passwords and sign-ins from autofill* (Android 11+): the autofill service in use (Samsung Pass,
-    Google, Bitwarden …) puts its sign-in chips in the bar. They are drawn by the service; the keyboard
-    never sees what is in them, a tap fills the field.
-  - *contacts with @*: type `@` at the start of a word (and a name, or nothing yet) and the bar lists
-    matching contacts (Turkish letters folded: `@sukru` finds Şükrü); a tap replaces `@name` with
-    `Name (number)`. `@` typed from the symbols goes straight back to the letters. The name after `@`
-    is never autocorrected; `ali@mail` stays an address. Plain text fields only (contacts permission).
-  - *codes from text messages*: the one-time code of a message from the last 10 minutes shows as a
-    chip in the bar; a tap types it (SMS permission).
-  Contacts and messages are read into memory only: never written to a file, backed up or sent.
+**Sharp flat-tile Android keyboard with on-device Turkish & English smart autocorrect.**
 
-## Build and install
+<p>
+  <a href="https://github.com/imhalid/metrokeyboard/releases/latest">
+    <img src="https://img.shields.io/github/v/release/imhalid/metrokeyboard?style=flat-square&color=0050EF&label=Release" alt="Release" />
+  </a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B_(API_26)-00ABA9?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/Kotlin-Pure_JVM-6A00FF?style=flat-square&logo=kotlin&logoColor=white" alt="Pure Kotlin" />
+  <img src="https://img.shields.io/badge/APK-~4.6_MB-60A917?style=flat-square" alt="APK 4.6 MB" />
+  <img src="https://img.shields.io/badge/Privacy-100%25_On--Device-FA6800?style=flat-square" alt="100% On-Device" />
+  <img src="https://img.shields.io/badge/Languages-T%C3%BCrk%C3%A7e_%2B_English-D80073?style=flat-square" alt="Türkçe + English" />
+</p>
 
-The same code builds two apps that differ only in their look (product flavors, `Skin.CHANNEL`):
+<p>
+  <a href="https://github.com/imhalid/metrokeyboard/releases/latest">
+    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_Download_Latest_APK-0050EF?style=for-the-badge" alt="Download Latest APK" />
+  </a>
+</p>
 
-- **metro** (`com.metrokeyboard`): the Windows Phone keyboard described above.
-- **channel** (`com.metrokeyboard.channel`, *Channel Keyboard*): the same keyboard in a bright
-  console-menu style: pinstriped silver background, rounded tiles with grey frames and an accent
-  pointer ring on the held key, and a curved bottom bar whose raised ends carry the symbols and
-  enter keys as round buttons. It starts in the light theme with a sky-blue accent. Its drawing
-  vocabulary is `ui/ChannelArt.kt`.
+</div>
 
-Both can be installed side by side.
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/images/01-keskin-klavye.png" alt="Sharp flat-tile keyboard" width="100%" /><br />
+      <sub><b>Sharp Flat-Tile Design</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/images/02-cumleyi-anlar.png" alt="Context-aware autocorrect" width="100%" /><br />
+      <sub><b>Context-Aware Spelling</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/images/03-parmagini-kaydir.png" alt="Word Flow swipe typing" width="100%" /><br />
+      <sub><b>Word Flow &amp; Space Caret</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/images/04-yirmi-vurgu-rengi.png" alt="20 accent colours" width="100%" /><br />
+      <sub><b>20 Accent Colours</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/images/05-iki-dil-tek-klavye.png" alt="Type in both languages at once" width="100%" /><br />
+      <sub><b>Bilingual Typing</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/images/06-aninda-duzenle.png" alt="Text editing panel and clipboard" width="100%" /><br />
+      <sub><b>Editing Panel &amp; Clipboard</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/images/07-telefonda-kalir.png" alt="On-device privacy" width="100%" /><br />
+      <sub><b>100% On-Device Privacy</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/images/08-panorama-ayarlar.png" alt="Panorama settings and personal dictionary" width="100%" /><br />
+      <sub><b>Panorama Settings &amp; Stats</b></sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Highlights
+
+![Flat Tiles](https://img.shields.io/badge/Flat_Tiles-20_Accents-0050EF?style=flat-square)
+![Word Flow](https://img.shields.io/badge/Word_Flow-Swipe_Typing-1BA1E2?style=flat-square)
+![T9](https://img.shields.io/badge/T9-Phone_Keypad-00ABA9?style=flat-square)
+![Split Layout](https://img.shields.io/badge/Landscape-Split_Keys-60A917?style=flat-square)
+![Autofill](https://img.shields.io/badge/Android_11%2B-Autofill_Chips-FA6800?style=flat-square)
+![InPrivate](https://img.shields.io/badge/InPrivate-Zero_Logging-E51400?style=flat-square)
+![Spell Checker](https://img.shields.io/badge/System-Spell_Checker-6A00FF?style=flat-square)
+![Zero Native Libs](https://img.shields.io/badge/Runtime-Zero_Native_SO-333333?style=flat-square)
+
+- **Crisp Tile Layout:** Flat square keys with hairline gaps, optional coloured Enter/Delete keys with neighbour glow, sticky accent popups, hold-space cursor gliding, optional number row, and landscape split layout.
+- **Type in Both Languages at Once:** Write Turkish and English seamlessly in the same sentence without switching layouts — merged completions, Word Flow decoding, and bilingual protection keep words of each language intact.
+- **Full Productivity Suite:** Word Flow swipe typing, classic T9 keypad, built-in text editing panel (arrows, select mode, word jumps, cut/copy/paste, undo/redo), clipboard history with pinning, text shortcuts, `@` contact mentions, and local-only typing statistics with milestones.
+- **Privacy First:** Zero analytics, zero ads, zero cloud sync. Nothing is learned, recorded, or copied from password or private/incognito fields. Internet access is used **only** when you explicitly tap download on a spelling model in Settings.
+
+---
+
+## On-Device Spelling Models
+
+Works immediately with built-in frequency dictionaries; compact neural & morphological models can be downloaded on demand from **Settings → Languages → Spelling Models** (pinned revisions, SHA-256 verified, pure-Kotlin inference with no native runtime):
+
+| Language | Engine | Size | What It Fixes | License |
+| :--- | :--- | :---: | :--- | :---: |
+| **Türkçe** | [`tinyfix-tr`](https://github.com/imhalid/tinyfix-tr) | 6.0 MB | Apostrophes (`ankaraya` → `Ankara'ya`), joined/split (`hiç bir` → `hiçbir`, `masa da` → `masada`, `geliyormusun` → `geliyor musun`), Turkish letters, morphology veto, sentence context (`bende geldim` → `ben de geldim`) | CC BY-SA 4.0 · Apache 2.0 |
+| **English** | [`tinyfix`](https://github.com/cfahlgren1/tinyfix) + [`paperweight/tinyfix`](https://huggingface.co/paperweight/tinyfix) | 3.4 MB | Context-aware real-word mistakes (`form` → `from`, `their` → `there`, `to` → `too`, `your` → `you're`), misspellings, and contractions via a custom pure-Kotlin ONNX interpreter | MIT |
+
+> Press **Backspace** right after any correction to undo it and protect that word automatically. Both engines also power Android's system-wide spell checker.
+
+---
+
+## Build Flavours
+
+Two skins (`metro` · `channel`) × two distribution targets (`play` · `direct`):
+
+| Flavour | App Name | Package ID | `READ_SMS` OTP | Target |
+| :--- | :--- | :--- | :---: | :--- |
+| `metroPlay` | **TileType Keyboard** | `com.imhalid.tiletype` | No *(Autofill only)* | Google Play (`.aab`) |
+| `metroDirect` | **TileType Keyboard** | `com.imhalid.tiletype` | Optional (in-memory) | GitHub / Sideload (`.apk`) |
+| `channelDirect` | **Channel Keyboard** | `com.imhalid.tiletype.channel` | Optional (in-memory) | Side-by-side console-menu theme |
+
+---
+
+## Build & Test
 
 ```bash
-./gradlew :app:assembleMetroDebug
-adb install -r app/build/outputs/apk/metro/debug/app-metro-debug.apk
-./gradlew :app:assembleChannelDebug
-adb install -r app/build/outputs/apk/channel/debug/app-channel-debug.apk
+# Debug build (direct / sideload)
+./gradlew :app:assembleMetroDirectDebug
+adb install -r app/build/outputs/apk/metroDirect/debug/app-metro-direct-debug.apk
+
+# Release builds (uses keystore.properties when present)
+./gradlew :app:bundleMetroPlayRelease      # Google Play AAB (no READ_SMS)
+./gradlew :app:assembleMetroDirectRelease  # GitHub sideload APK (with optional SMS OTP)
+./gradlew :app:assembleChannelDirectRelease
+
+# Unit tests (engine, bilingual, tinyfix-tr & tinyfix-en parity)
+./gradlew :app:testMetroDirectDebugUnitTest
+
+# End-to-end device test via adb
+python3 tools/device_test.py --shots shots
 ```
 
-Open **Metro Keyboard** from the launcher, tap *enable the keyboard*, then *choose metro keyboard*.
+Porting & benchmark notes for the Turkish engine live in [`docs/tinyfix-port.md`](docs/tinyfix-port.md).
 
-## Tests
-
-```bash
-./gradlew :app:testMetroDebugUnitTest     # engine: autocorrect, Word Flow decoding, typing logic
-python3 tools/device_test.py --shots shots # end-to-end on a device/emulator via adb
-```
-
-The tinyfix port is checked against golden output of the TypeScript engine
-(`app/src/test/resources/tinyfix/golden/`, regenerated with the `tools/make_golden*.ts` scripts);
-how it was ported and how the keyboard uses it: `docs/tinyfix-port.md`.
-
-The device test needs the debug build selected as the input method; on an emulator with a
-hardware keyboard also run `adb shell settings put secure show_ime_with_hard_keyboard 1`.
+---
 
 ## Credits
 
-- Typeface: Selawik © Microsoft, SIL Open Font License 1.1 (`app/src/main/assets/fonts/OFL-Selawik.txt`).
-- Word lists: FrequencyWords by Hermit Dave, CC BY-SA 4.0 (`app/src/main/assets/dict/LICENSE.txt`).
-- Turkish autocorrect data (tinyfix-tr by imhalid, `app/src/main/assets/tinyfix/`): CC BY-SA 4.0; word frequencies
-  from Turkish Wikipedia (CC BY-SA 4.0) and OpenSubtitles via OPUS (Lison & Tiedemann 2016), see `NOTICE.txt`.
-- Turkish morphology: derived from Zemberek-NLP © 2018 Ahmet A. Akın, Mehmet D. Akın, Apache License 2.0
-  (`app/src/main/assets/tinyfix/LICENSE-zemberek.txt`).
-- English autocorrect (tinyfix by Caleb Fahlgren & model by paperweight, `app/src/main/assets/tinyfix-en/`): MIT
-  License, see `NOTICE.txt`.
-
-Windows and Windows Phone are trademarks of Microsoft; this project is not affiliated with Microsoft.
+- **Typeface:** Selawik © Microsoft, SIL Open Font License 1.1 (`app/src/main/assets/fonts/OFL-Selawik.txt`).
+- **Word lists:** FrequencyWords by Hermit Dave, CC BY-SA 4.0 (`app/src/main/assets/dict/LICENSE.txt`).
+- **Turkish spelling (`tinyfix-tr`):** [imhalid/tinyfix-tr](https://github.com/imhalid/tinyfix-tr) (CC BY-SA 4.0; Wikipedia & OpenSubtitles/OPUS); morphology derived from Zemberek-NLP © 2018 Ahmet A. Akın, Mehmet D. Akın (Apache License 2.0, `app/src/main/assets/tinyfix/LICENSE-zemberek.txt`).
+- **English spelling (`tinyfix`):** [cfahlgren1/tinyfix](https://github.com/cfahlgren1/tinyfix) by Caleb Fahlgren and [paperweight/tinyfix](https://huggingface.co/paperweight/tinyfix) model (MIT License, `app/src/main/assets/tinyfix-en/NOTICE.txt`).
