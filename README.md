@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/tanitim-1024x500.png" alt="TileType Keyboard" width="100%" />
+<img src="docs/images/en/feature-1024x500.png" alt="TileType Keyboard" width="100%" />
 
 <br />
 <br />
@@ -10,6 +10,13 @@
 **Sharp flat-tile Android keyboard with on-device Turkish & English smart autocorrect.**
 
 <p>
+  <img src="https://img.shields.io/badge/English-Active-0050EF?style=flat-square" alt="English" />
+  <a href="README.tr.md">
+    <img src="https://img.shields.io/badge/T%C3%BCrk%C3%A7e-Oku-2D333B?style=flat-square" alt="Türkçe Oku" />
+  </a>
+</p>
+
+<p>
   <a href="https://github.com/imhalid/metrokeyboard/releases/latest">
     <img src="https://img.shields.io/github/v/release/imhalid/metrokeyboard?style=flat-square&color=0050EF&label=Release" alt="Release" />
   </a>
@@ -17,7 +24,7 @@
   <img src="https://img.shields.io/badge/Kotlin-Pure_JVM-6A00FF?style=flat-square&logo=kotlin&logoColor=white" alt="Pure Kotlin" />
   <img src="https://img.shields.io/badge/APK-~4.6_MB-60A917?style=flat-square" alt="APK 4.6 MB" />
   <img src="https://img.shields.io/badge/Privacy-100%25_On--Device-FA6800?style=flat-square" alt="100% On-Device" />
-  <img src="https://img.shields.io/badge/Languages-T%C3%BCrk%C3%A7e_%2B_English-D80073?style=flat-square" alt="Türkçe + English" />
+  <img src="https://img.shields.io/badge/Languages-English_%2B_T%C3%BCrk%C3%A7e-D80073?style=flat-square" alt="English + Türkçe" />
 </p>
 
 <p>
@@ -35,37 +42,37 @@
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="docs/images/01-keskin-klavye.png" alt="Sharp flat-tile keyboard" width="100%" /><br />
+      <img src="docs/images/en/01-sharp-keyboard.png" alt="Sharp flat-tile keyboard" width="100%" /><br />
       <sub><b>Sharp Flat-Tile Design</b></sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/images/02-cumleyi-anlar.png" alt="Context-aware autocorrect" width="100%" /><br />
+      <img src="docs/images/en/02-turkish-autocorrect.png" alt="Context-aware autocorrect" width="100%" /><br />
       <sub><b>Context-Aware Spelling</b></sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/images/03-parmagini-kaydir.png" alt="Word Flow swipe typing" width="100%" /><br />
+      <img src="docs/images/en/03-swipe-typing.png" alt="Word Flow swipe typing" width="100%" /><br />
       <sub><b>Word Flow &amp; Space Caret</b></sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/images/04-yirmi-vurgu-rengi.png" alt="20 accent colours" width="100%" /><br />
+      <img src="docs/images/en/04-accent-colours.png" alt="20 accent colours" width="100%" /><br />
       <sub><b>20 Accent Colours</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="25%">
-      <img src="docs/images/05-iki-dil-tek-klavye.png" alt="Type in both languages at once" width="100%" /><br />
+      <img src="docs/images/en/05-two-languages.png" alt="Type in both languages at once" width="100%" /><br />
       <sub><b>Bilingual Typing</b></sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/images/06-aninda-duzenle.png" alt="Text editing panel and clipboard" width="100%" /><br />
+      <img src="docs/images/en/06-edit-panel.png" alt="Text editing panel and clipboard" width="100%" /><br />
       <sub><b>Editing Panel &amp; Clipboard</b></sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/images/07-telefonda-kalir.png" alt="On-device privacy" width="100%" /><br />
+      <img src="docs/images/en/07-privacy.png" alt="On-device privacy" width="100%" /><br />
       <sub><b>100% On-Device Privacy</b></sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/images/08-panorama-ayarlar.png" alt="Panorama settings and personal dictionary" width="100%" /><br />
+      <img src="docs/images/en/08-panorama-settings.png" alt="Panorama settings and personal dictionary" width="100%" /><br />
       <sub><b>Panorama Settings &amp; Stats</b></sub>
     </td>
   </tr>
@@ -85,7 +92,7 @@
 ![Zero Native Libs](https://img.shields.io/badge/Runtime-Zero_Native_SO-333333?style=flat-square)
 
 - **Crisp Tile Layout:** Flat square keys with hairline gaps, optional coloured Enter/Delete keys with neighbour glow, sticky accent popups, hold-space cursor gliding, optional number row, and landscape split layout.
-- **Type in Both Languages at Once:** Write Turkish and English seamlessly in the same sentence without switching layouts — merged completions, Word Flow decoding, and bilingual protection keep words of each language intact.
+- **Type in Both Languages at Once:** Write English and Turkish seamlessly in the same sentence without switching layouts — merged completions, Word Flow decoding, and bilingual protection keep words of each language intact.
 - **Full Productivity Suite:** Word Flow swipe typing, classic T9 keypad, built-in text editing panel (arrows, select mode, word jumps, cut/copy/paste, undo/redo), clipboard history with pinning, text shortcuts, `@` contact mentions, and local-only typing statistics with milestones.
 - **Privacy First:** Zero analytics, zero ads, zero cloud sync. Nothing is learned, recorded, or copied from password or private/incognito fields. Internet access is used **only** when you explicitly tap download on a spelling model in Settings.
 
@@ -97,8 +104,8 @@ Works immediately with built-in frequency dictionaries; compact neural & morphol
 
 | Language | Engine | Size | What It Fixes | License |
 | :--- | :--- | :---: | :--- | :---: |
-| **Türkçe** | [`tinyfix-tr`](https://github.com/imhalid/tinyfix-tr) | 6.0 MB | Apostrophes (`ankaraya` → `Ankara'ya`), joined/split (`hiç bir` → `hiçbir`, `masa da` → `masada`, `geliyormusun` → `geliyor musun`), Turkish letters, morphology veto, sentence context (`bende geldim` → `ben de geldim`) | CC BY-SA 4.0 · Apache 2.0 |
 | **English** | [`tinyfix`](https://github.com/cfahlgren1/tinyfix) + [`paperweight/tinyfix`](https://huggingface.co/paperweight/tinyfix) | 3.4 MB | Context-aware real-word mistakes (`form` → `from`, `their` → `there`, `to` → `too`, `your` → `you're`), misspellings, and contractions via a custom pure-Kotlin ONNX interpreter | MIT |
+| **Türkçe** | [`tinyfix-tr`](https://github.com/imhalid/tinyfix-tr) | 6.0 MB | Apostrophes (`ankaraya` → `Ankara'ya`), joined/split (`hiç bir` → `hiçbir`, `masa da` → `masada`, `geliyormusun` → `geliyor musun`), Turkish letters, morphology veto, sentence context (`bende geldim` → `ben de geldim`) | CC BY-SA 4.0 · Apache 2.0 |
 
 > Press **Backspace** right after any correction to undo it and protect that word automatically. Both engines also power Android's system-wide spell checker.
 
