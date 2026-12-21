@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gizlilik Politikası — TileType Keyboard</title>
+<meta name="description" content="TileType Keyboard verilerinizi nasıl işler: yazdığınız her şey telefonunuzda kalır.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="https://tiletype.halid.dev/privacy/">
+<link rel="alternate" hreflang="tr" href="https://tiletype.halid.dev/tr/gizlilik/">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="/style.css">
+<style>:root { --a: var(--emerald); }</style>
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="/tr/"><img src="/icon.svg" alt="">TileType</a>
+  <nav>
+    <a href="/tr/">Ana sayfa</a>
+    <a href="/tr/gizlilik/" aria-current="page">Gizlilik</a>
+    <a href="/privacy/" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+
+<main class="wrap doc">
+  <div class="pano">gizlilik</div>
+  <p class="meta">TileType Keyboard (<code>com.imhalid.tiletype</code>) gizlilik politikası · Yürürlük tarihi: 21 Aralık 2026</p>
+
+  <div class="summary">
+    <ul>
+      <li>Yazdığınız hiçbir şey bize ya da başka birine gönderilmez.</li>
+      <li>Reklam, analiz, hata raporlama, hesap ya da üçüncü taraf SDK yoktur.</li>
+      <li>Uygulama yalnızca bir yazım modelini indirmeyi seçtiğinizde internete bağlanır.</li>
+      <li>Şifre ve gizli alanlarda hiçbir şey öğrenilmez ve saklanmaz.</li>
+    </ul>
+  </div>
+
+  <h2>1. Klavyenin gördükleri</h2>
+  <p>Her klavye gibi TileType Keyboard da öneri gösterebilmek, hataları düzeltebilmek ve seçtiğiniz kelimeyi yazabilmek için yazdığınız metni alır. Bu metin telefonun belleğinde, telefonda çalışan kodla işlenir. Hiçbir zaman gönderilmez, uzakta kaydedilmez ve paylaşılmaz.</p>
+
+  <h2>2. Telefonunuzda saklananlar</h2>
+  <p>Klavye olarak çalışabilmek için uygulama aşağıdakileri cihazınızdaki kendi özel depolama alanında tutar. Geliştirici dahil hiç kimse bunları göremez.</p>
+  <table>
+    <tr><th>Veri</th><th>Neden</th><th>Kontrolünüz</th></tr>
+    <tr><td>Öğrenilen kelimeler (kişisel sözlük)</td><td>Yerleşik sözlükte olmayan, kullandığınız kelimeleri önermek için.</td><td>"Learn new words" kapatılabilir; öğrenilen kelimeler Ayarlar → personal bölümünden sıfırlanabilir ya da düzenlenebilir.</td></tr>
+    <tr><td>Metin kısayolları</td><td>Tanımladığınız kısaltmaları açmak için (örneğin <code>slm</code> → <code>selam</code>).</td><td>Ayarlar'dan ekleyin, düzenleyin ya da silin.</td></tr>
+    <tr><td>Pano geçmişi</td><td>Daha önce kopyaladığınız bir şeyi yapıştırabilmeniz için.</td><td>Ayarlar → privacy bölümünden kapatılabilir; kapatınca silinir. Uygulamaların hassas olarak işaretlediği kopyalar (şifreler gibi) alınmaz.</td></tr>
+    <tr><td>Yazma istatistikleri</td><td>Yazılan kelime ve kazanılan tuş vuruşu gibi sayıları göstermek için.</td><td>Yalnızca sayılar ve tarihler, kelimelerin kendisi asla. Ayarlar → privacy bölümünden kapatılabilir.</td></tr>
+    <tr><td>Ayarlar</td><td>Tema, düzen, diller ve diğer tercihler.</td><td>Ayarlar.</td></tr>
+    <tr><td>İndirilen yazım modelleri</td><td>İndirmeyi seçtiğiniz Türkçe ve İngilizce düzeltme modelleri.</td><td>Ayarlar → languages → spelling models bölümünden silin.</td></tr>
+  </table>
+
+  <h2>3. Şifre ve gizli alanlar</h2>
+  <p>Şifre alanlarında ve uygulamaların gizli olarak işaretlediği alanlarda (örneğin tarayıcının gizli sekmeleri) klavye kelime öğrenmez, istatistik tutmaz ve pano geçmişine bir şey eklemez.</p>
+
+  <h2>4. İnternet erişimi</h2>
+  <p>Uygulamanın internet izni tek bir amaç içindir: Ayarlar → languages → spelling models ekranında <em>download</em> düğmesine dokunduğunuzda isteğe bağlı yazım modellerini indirmek. Dosyalar <a href="https://huggingface.co">Hugging Face</a>'ten sabit sürümleriyle alınır ve kullanılmadan önce SHA-256 özetiyle doğrulanır.</p>
+  <p>Bu istekler yazdığınız hiçbir metni ve uygulamadan hiçbir kişisel veriyi içermez. Her web isteğinde olduğu gibi Hugging Face IP adresinizi ve temel istek bilgilerini görür; ayrıntılar için <a href="https://huggingface.co/privacy">Hugging Face gizlilik politikasına</a> bakın. Klavye başka hiçbir zaman internete bağlanmaz.</p>
+
+  <h2>5. İzinler</h2>
+  <ul>
+    <li><strong>İnternet</strong>: yalnızca yukarıda anlatılan model indirmeleri için.</li>
+    <li><strong>Kişiler (isteğe bağlı)</strong>: yalnızca "@" ile kişi eklemeyi kullanırsanız istenir. <code>@</code> yazdığınızda eşleşen kişi adları ve telefon numaraları önerilir. Kişiler klavye çalışırken belleğe okunur; hiçbir zaman depolamaya yazılmaz, yedeklenmez ve bir yere gönderilmez. Bu izni istediğiniz zaman reddedebilir ya da geri alabilirsiniz; klavyenin geri kalanı çalışmaya devam eder.</li>
+    <li><strong>Titreşim</strong>: tuş geri bildirimi için.</li>
+  </ul>
+  <p>Google Play sürümü kısa mesajlarınıza erişim istemez. GitHub'da yayınlanan ayrı APK sürümü, isteğe bağlı olarak son 10 dakikada gelen kısa mesajlardaki doğrulama kodlarını tek dokunuşla öneri olarak sunabilir; bu kodlar yalnızca bellekte tutulur, hiçbir zaman saklanmaz ve gönderilmez.</p>
+
+  <h2>6. Otomatik doldurma önerileri</h2>
+  <p>Android 11 ve sonrasında klavye, Android ayarlarında seçtiğiniz otomatik doldurma hizmetinin (örneğin şifre yöneticiniz) sağladığı giriş önerilerini gösterebilir. Klavye bu önerileri yalnızca görüntüler; arkalarındaki kayıtlı verileri okumaz, saklamaz ve göndermez.</p>
+
+  <h2>7. Yedekler</h2>
+  <p>Cihazınızda Android yedeklemesi açıksa Android, uygulamanın öğrendiği kelimeleri, metin kısayollarını, ayarları ve yazma istatistiklerini Google hesabınızdaki cihaz yedeğine ekleyebilir; bu yedek Google'ın koşullarına tabidir. Pano geçmişi hiçbir zaman yedeğe eklenmez. Yedeklemeyi telefonunuzun sistem ayarlarından kapatabilirsiniz.</p>
+
+  <h2>8. Çocuklar</h2>
+  <p>Uygulama, çocuklar dahil hiç kimseden kişisel bilgi toplamaz.</p>
+
+  <h2>9. Verilerinizi silme</h2>
+  <p>Hiçbir şey telefonunuzdan çıkmadığı için sunucuda silinecek bir veri yoktur. Uygulamanın sakladığı her şeyi silmek için Ayarlar'daki seçenekleri kullanın, Android ayarlarından uygulamanın depolamasını temizleyin (Uygulamalar → TileType Keyboard → Depolama → Depolamayı temizle) ya da uygulamayı kaldırın.</p>
+
+  <h2>10. Değişiklikler</h2>
+  <p>Bu politika değişirse yeni sürümü yeni yürürlük tarihiyle bu sayfada yayınlanır.</p>
+
+  <h2>11. İletişim</h2>
+  <p>Bu politikayla ilgili sorularınızı GitHub'da bir konu (issue) açarak iletebilirsiniz: <a href="https://github.com/imhalid/metrokeyboard/issues">github.com/imhalid/metrokeyboard</a>.</p>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="sp">TileType Keyboard · imhalid</span>
+    <a href="/tr/">Ana sayfa</a>
+    <a href="https://github.com/imhalid/metrokeyboard">GitHub'da kaynak kod</a>
+    <a href="/privacy/" hreflang="en" lang="en">English</a>
+  </div>
+</footer>
+</body>
+</html>

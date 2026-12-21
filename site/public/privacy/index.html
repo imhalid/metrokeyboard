@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy — TileType Keyboard</title>
+<meta name="description" content="How TileType Keyboard handles your data: everything you type stays on your phone.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="tr" href="https://tiletype.halid.dev/tr/gizlilik/">
+<link rel="alternate" hreflang="en" href="https://tiletype.halid.dev/privacy/">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="/style.css">
+<style>:root { --a: var(--emerald); }</style>
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="/"><img src="/icon.svg" alt="">TileType</a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/privacy/" aria-current="page">Privacy</a>
+    <a href="/tr/gizlilik/" hreflang="tr" lang="tr">Türkçe</a>
+  </nav>
+</header>
+
+<main class="wrap doc">
+  <div class="pano">privacy</div>
+  <p class="meta">Privacy policy for TileType Keyboard (<code>com.imhalid.tiletype</code>) · Effective 21 December 2026</p>
+
+  <div class="summary">
+    <ul>
+      <li>Nothing you type is sent to us or to anyone else.</li>
+      <li>There are no ads, no analytics, no crash reporting, no accounts and no third-party SDKs.</li>
+      <li>The app goes online only when you choose to download a spelling model.</li>
+      <li>Nothing is learned or stored from password and private fields.</li>
+    </ul>
+  </div>
+
+  <h2>1. What the keyboard sees</h2>
+  <p>Like every keyboard, TileType Keyboard receives the text you type so it can show suggestions, correct mistakes and insert what you pick. This text is processed in the phone's memory, by code running on the phone. It is never transmitted, logged remotely or shared.</p>
+
+  <h2>2. What is stored on your phone</h2>
+  <p>To work as a keyboard, the app keeps the following in its private storage on your device. No one else, including the developer, can see it.</p>
+  <table>
+    <tr><th>Data</th><th>Why</th><th>You control it</th></tr>
+    <tr><td>Learned words (your personal dictionary)</td><td>To suggest words you use that are not in the built-in dictionary.</td><td>"Learn new words" can be turned off; learned words can be reset or edited in Settings → personal.</td></tr>
+    <tr><td>Text shortcuts</td><td>To expand triggers you set up (for example <code>brb</code> → <code>be right back</code>).</td><td>Add, edit or delete them in Settings.</td></tr>
+    <tr><td>Clipboard history</td><td>To let you paste something you copied earlier.</td><td>Can be turned off in Settings → privacy; turning it off erases it. Copies that apps mark as sensitive, such as passwords, are skipped.</td></tr>
+    <tr><td>Typing statistics</td><td>To show counts such as words typed and keystrokes saved.</td><td>Counts and dates only, never the words. Can be turned off in Settings → privacy.</td></tr>
+    <tr><td>Settings</td><td>Theme, layout, languages and other preferences.</td><td>Settings.</td></tr>
+    <tr><td>Downloaded spelling models</td><td>Turkish and English correction models you chose to download.</td><td>Delete them in Settings → languages → spelling models.</td></tr>
+  </table>
+
+  <h2>3. Password and private fields</h2>
+  <p>In password fields and in fields that apps mark as private (for example incognito browser tabs), the keyboard does not learn words, does not record statistics and does not keep anything in clipboard history.</p>
+
+  <h2>4. Internet access</h2>
+  <p>The app has the Internet permission for one purpose: downloading the optional spelling models when you tap <em>download</em> in Settings → languages → spelling models. The files are fetched from <a href="https://huggingface.co">Hugging Face</a> at fixed versions and checked against a SHA-256 hash before use.</p>
+  <p>These requests contain no text you typed and no personal data from the app. As with any web request, Hugging Face receives your IP address and basic request information; see the <a href="https://huggingface.co/privacy">Hugging Face privacy policy</a>. The keyboard does not go online at any other time.</p>
+
+  <h2>5. Permissions</h2>
+  <ul>
+    <li><strong>Internet</strong>: only for the model downloads described above.</li>
+    <li><strong>Contacts (optional)</strong>: asked for only if you use "@" mentions. When you type <code>@</code>, matching contact names and phone numbers are suggested. Contacts are read into memory while the keyboard runs; they are never written to storage, backed up or sent anywhere. You can deny or revoke this permission at any time; the rest of the keyboard keeps working.</li>
+    <li><strong>Vibration</strong>: for key press feedback.</li>
+  </ul>
+  <p>The Google Play version does not request access to your text messages. The separate APK published on GitHub can optionally read verification codes from text messages received in the last 10 minutes to offer them as a one-tap suggestion; those codes are kept in memory only and never stored or sent.</p>
+
+  <h2>6. Autofill suggestions</h2>
+  <p>On Android 11 and later, the keyboard can show sign-in suggestions provided by the autofill service you chose in Android settings (for example your password manager). The keyboard only displays these suggestions; it does not read, store or send the saved data behind them.</p>
+
+  <h2>7. Backups</h2>
+  <p>If Android backup is turned on for your device, Android may include the app's learned words, text shortcuts, settings and typing statistics in your device backup, under your Google account and governed by Google's terms. Clipboard history is never included. You can turn backup off in your phone's system settings.</p>
+
+  <h2>8. Children</h2>
+  <p>The app does not collect personal information from anyone, including children.</p>
+
+  <h2>9. Deleting your data</h2>
+  <p>Because nothing leaves your phone, there is nothing for us to delete on a server. To erase everything the app stores, use the options in Settings, clear the app's storage in Android settings (Apps → TileType Keyboard → Storage → Clear storage), or uninstall the app.</p>
+
+  <h2>10. Changes</h2>
+  <p>If this policy changes, the new version will be published on this page with a new effective date.</p>
+
+  <h2>11. Contact</h2>
+  <p>Questions about this policy can be sent by opening an issue on GitHub: <a href="https://github.com/imhalid/metrokeyboard/issues">github.com/imhalid/metrokeyboard</a>.</p>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span class="sp">TileType Keyboard · by imhalid</span>
+    <a href="/">Home</a>
+    <a href="https://github.com/imhalid/metrokeyboard">Source on GitHub</a>
+    <a href="/tr/gizlilik/" hreflang="tr" lang="tr">Türkçe</a>
+  </div>
+</footer>
+</body>
+</html>

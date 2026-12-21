@@ -38,7 +38,7 @@ Düzeltmeyi geri almak için hemen Sil (Backspace) tuşuna basmanız yeterlidir.
 Klavye değiştirmeden Türkçe cümlelerin içinde İngilizce kelimeler yazın; her iki dilin önerileri, kaydırarak yazımı ve düzeltmeleri birlikte çalışır.
 
 • Esnek Yazım Araçları
-- Kaydırarak yazma (Word Flow) ve klasik T9 tuş takımı desteği
+- Kaydırarak yazma ve klasik T9 tuş takımı desteği
 - Boşluk tuşuna basılı tutarak hassas imleç kaydırma
 - Dahili metin düzenleme paneli (ok tuşları, seçim, kelime atlama, kes/kopyala/yapıştır, geri al/yinele)
 - Pano geçmişi (sabitleme destekli, hassas kopyaları atlar)
@@ -47,7 +47,7 @@ Klavye değiştirmeden Türkçe cümlelerin içinde İngilizce kelimeler yazın;
 - Sistem geneli yazım denetleyici desteği
 
 • Önce Gizlilik
-Yazdığınız hiçbir metin sunucuya gönderilmez. Uygulama yalnızca Ayarlar'dan kendi isteğinizle dil düzeltme modeli indirirken internete bağlanır. Şifre ve gizli (InPrivate/incognito) alanlarda hiçbir kelime, pano veya istatistik kaydedilmez.
+Yazdığınız hiçbir metin sunucuya gönderilmez. Uygulama yalnızca Ayarlar'dan kendi isteğinizle dil düzeltme modeli indirirken internete bağlanır. Şifre ve gizli (incognito) alanlarda hiçbir kelime, pano veya istatistik kaydedilmez.
 ```
 
 ---
@@ -78,7 +78,7 @@ Press Backspace right after any correction to undo it and keep your word as type
 Mix English and Turkish without switching layouts — suggestions, swipe typing, and corrections work smoothly across both languages.
 
 • Built-in Productivity Tools
-- Gesture swipe typing (Word Flow) and classic T9 keypad mode
+- Gesture swipe typing and classic T9 keypad mode
 - Hold the space bar and slide to move the cursor smoothly
 - Text editing panel with arrows, selection mode, word navigation, cut/copy/paste, and undo/redo
 - Clipboard history with pinning (automatically skips sensitive and password clips)
@@ -116,5 +116,5 @@ TileType Keyboard processes all typing entirely on your device.
 - **Contacts permission (optional):** If you enable "@ mentions", contacts are read into memory only to suggest names and numbers while typing; they are never stored, backed up, or transmitted.
 - **Password & incognito fields:** Learning, history, clipboard capture, and typing statistics are completely disabled in password and private fields.
 
-Contact: <your-email@example.com>
+Full policy: https://tiletype.halid.dev/privacy/ · Contact: https://github.com/imhalid/metrokeyboard/issues
 ```
