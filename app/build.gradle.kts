@@ -17,7 +17,7 @@ android {
         applicationId = "com.imhalid.tiletype"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
+        versionCode = 3
         versionName = "1.0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // the translator's native library is the only one: no 32-bit x86 phones are left to carry it for
