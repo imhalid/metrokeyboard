@@ -34,6 +34,7 @@ object Prefs {
     const val AUTOFILL = "autofill_chips"             // passwords and sign-ins from the autofill service in the bar (Android 11+), default on
     const val MENTIONS = "contact_mentions"           // "@" and a name offers contacts (needs the contacts permission), default on
     const val BOTH_LANGUAGES = "both_languages"       // suggest in every chosen language at once, default off
+    const val TRANSLATE = "translate"                 // translate button in the bar (its model is downloaded), default off
     const val COLOR_KEYS = "color_keys"               // enter in the accent, delete red, keys lighting their neighbours, default on
     const val SMS_CODES = "sms_codes"                 // one-time codes from text messages in the bar (needs the SMS permission), default on
 

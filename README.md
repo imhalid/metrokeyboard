@@ -22,7 +22,7 @@
   </a>
   <img src="https://img.shields.io/badge/Android-8.0%2B_(API_26)-00ABA9?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Kotlin-Pure_JVM-6A00FF?style=flat-square&logo=kotlin&logoColor=white" alt="Pure Kotlin" />
-  <img src="https://img.shields.io/badge/APK-~4.6_MB-60A917?style=flat-square" alt="APK 4.6 MB" />
+  <img src="https://img.shields.io/badge/APK-~25_MB-60A917?style=flat-square" alt="APK 25 MB" />
   <img src="https://img.shields.io/badge/Privacy-100%25_On--Device-FA6800?style=flat-square" alt="100% On-Device" />
   <img src="https://img.shields.io/badge/Languages-English_%2B_T%C3%BCrk%C3%A7e-D80073?style=flat-square" alt="English + Türkçe" />
 </p>
@@ -89,12 +89,12 @@
 ![Autofill](https://img.shields.io/badge/Android_11%2B-Autofill_Chips-FA6800?style=flat-square)
 ![InPrivate](https://img.shields.io/badge/InPrivate-Zero_Logging-E51400?style=flat-square)
 ![Spell Checker](https://img.shields.io/badge/System-Spell_Checker-6A00FF?style=flat-square)
-![Zero Native Libs](https://img.shields.io/badge/Runtime-Zero_Native_SO-333333?style=flat-square)
 
 - **Crisp Tile Layout:** Flat square keys with hairline gaps, optional coloured Enter/Delete keys with neighbour glow, sticky accent popups, hold-space cursor gliding, optional number row, and landscape split layout.
 - **Type in Both Languages at Once:** Write English and Turkish seamlessly in the same sentence without switching layouts — merged completions, Word Flow decoding, and bilingual protection keep words of each language intact.
 - **Full Productivity Suite:** Word Flow swipe typing, classic T9 keypad, built-in text editing panel (arrows, select mode, word jumps, cut/copy/paste, undo/redo), clipboard history with pinning, text shortcuts, `@` contact mentions, and local-only typing statistics with milestones.
-- **Privacy First:** Zero analytics, zero ads, zero cloud sync. Nothing is learned, recorded, or copied from password or private/incognito fields. Internet access is used **only** when you explicitly tap download on a spelling model in Settings.
+- **Privacy First:** Zero analytics, zero ads, zero cloud sync. Nothing is learned, recorded, or copied from password or private/incognito fields. Internet access is used **only** when you explicitly ask for a spelling or translation model in Settings.
+- **Translate Button (optional):** Turkish ↔ English for the selection or the whole message, on-device with Google ML Kit. Off by default; turning it on in **Settings → Languages** downloads a ~30 MB model. Tap again to restore the original.
 
 ---
 

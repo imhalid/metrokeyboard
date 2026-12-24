@@ -3,6 +3,7 @@ package com.metrokeyboard.ime
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.inputmethodservice.InputMethodService.Insets
 import android.media.AudioManager
@@ -18,6 +19,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
@@ -36,6 +38,7 @@ import com.metrokeyboard.engine.StripItem
 import com.metrokeyboard.engine.Suggester
 import com.metrokeyboard.engine.TextNav
 import com.metrokeyboard.engine.TextSink
+import com.metrokeyboard.engine.TranslateText
 import com.metrokeyboard.engine.TypingStats
 import com.metrokeyboard.keyboard.FieldKind
 import com.metrokeyboard.keyboard.KeyDef
@@ -45,6 +48,7 @@ import com.metrokeyboard.keyboard.LayoutDef
 import com.metrokeyboard.keyboard.Layouts
 import com.metrokeyboard.keyboard.Split
 import com.metrokeyboard.ui.Accents
+import com.metrokeyboard.ui.ChannelArt
 import com.metrokeyboard.ui.MetroTheme
 import java.util.concurrent.Executors
 
@@ -61,6 +65,10 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
     /** the keyboard itself under the clear room at the top of the window (see [onComputeInsets]) */
     private lateinit var body: FrameLayout
     private val headroomLoc = IntArray(2)
+    private val navLoc = IntArray(2)
+    private var insetLeft = 0
+    private var insetRight = 0
+    private var insetBottom = 0
     private lateinit var strip: SuggestionStripView
     private lateinit var keyboard: KeyboardView
     private lateinit var overlay: OverlayView
@@ -73,6 +81,11 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
     private lateinit var editPanel: EditPanel
     private lateinit var lettersButton: StripToolbar.ToolButton
     private lateinit var banner: MilestoneBanner
+    /** always in view at the end of the bar while translation is on, over words and tools alike */
+    private lateinit var translateButton: StripToolbar.ToolButton
+    private var translating = false
+    /** the last translation in this field (original to translated): the button takes it back */
+    private var lastTranslation: Pair<String, String>? = null
     private lateinit var autofill: AutofillStrip
     /** one-time codes from text messages are offered (direct build only, setting on, permission given) */
     private var smsCodes = false
@@ -211,6 +224,14 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         autofill = AutofillStrip(ctx)
         autofill.onChanged = { updateToolbar() }
         bar.addView(autofill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        translateButton = StripToolbar.ToolButton(ctx, StripIcons.translate).apply {
+            contentDescription = "translate"
+            visibility = View.GONE
+            setOnClickListener { feedback(KeyType.CHAR); onTranslate() }
+        }
+        // a fixed height: a plain view matching its parent would stretch the bar over the whole screen
+        val side = (SuggestionStripView.HEIGHT_DP * resources.displayMetrics.density).toInt()
+        bar.addView(translateButton, FrameLayout.LayoutParams(side, side, android.view.Gravity.END))
         banner = MilestoneBanner(ctx)
         bar.addView(banner, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -235,20 +256,115 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         })
         r.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         overlay.dimTopOf = body
-        body.setOnApplyWindowInsetsListener { v, insets ->
-            val bottom = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-            else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
-            v.setPadding(0, 0, 0, bottom)
+        body.setOnApplyWindowInsetsListener { _, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() or
+                        WindowInsets.Type.tappableElement() or
+                        WindowInsets.Type.displayCutout(),
+                )
+                insetLeft = bars.left
+                insetRight = bars.right
+                insetBottom = bars.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                insetBottom = insets.systemWindowInsetBottom
+                insetLeft = 0
+                insetRight = 0
+            }
+            applyBodyInsets()
             insets
+        }
+        body.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (maxOf(insetBottom, navFrameOverlap()) != body.paddingBottom) {
+                body.post { applyBodyInsets() }
+            }
         }
         root = r
         applyAppearance()
         return r
     }
 
+    /**
+     * Keeps the bottom key row above both system navigation bars and the IME's own nav bar
+     * (`NavigationBarController` / `captionBar`), including OEM skins such as HyperOS when the
+     * gesture indicator is hidden.
+     */
+    private fun applyBodyInsets() {
+        if (root == null) return
+        val bottom = maxOf(insetBottom, navFrameOverlap())
+        if (body.paddingLeft != insetLeft || body.paddingRight != insetRight || body.paddingBottom != bottom) {
+            body.setPadding(insetLeft, 0, insetRight, bottom)
+        }
+    }
+
+    /**
+     * Geometric fallback for Android 15+ / OEMs where `NavigationBarFrame` is added inside
+     * `decorView` and visually overlaps [body] even if `WindowInsets` reports `bottom = 0`.
+     * Returns `0` whenever the framework already placed [body] above the bar (e.g. API < 35).
+     */
+    private fun navFrameOverlap(): Int {
+        val decor = window?.window?.decorView as? ViewGroup ?: return 0
+        if (decor.height <= 0 || body.height <= 0) return 0
+        body.getLocationInWindow(headroomLoc)
+        val bodyBottom = headroomLoc[1] + body.height
+        var overlap = 0
+        for (i in 0 until decor.childCount) {
+            val child = decor.getChildAt(i)
+            if (child.visibility != View.VISIBLE) continue
+            val h = child.height
+            if (h <= 0 || h > decor.height / 3) continue
+            if (!child.javaClass.simpleName.contains("NavigationBar", ignoreCase = true)) continue
+            child.getLocationInWindow(navLoc)
+            val navTop = navLoc[1]
+            if (navTop < decor.height / 2) continue
+            val o = (bodyBottom - navTop).coerceIn(0, h)
+            if (o > overlap) overlap = o
+        }
+        return overlap
+    }
+
+    private fun applyWindowBars() {
+        val w = window?.window ?: return
+        if (Build.VERSION.SDK_INT >= 29) {
+            w.isNavigationBarContrastEnforced = false
+        }
+        @Suppress("DEPRECATION")
+        w.navigationBarColor = if (Build.VERSION.SDK_INT >= 35) {
+            Color.TRANSPARENT
+        } else if (com.metrokeyboard.ui.Skin.CHANNEL) {
+            ChannelArt.barBottom(theme)
+        } else {
+            theme.background
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.insetsController?.setSystemBarsAppearance(
+                if (theme.dark) 0 else WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            val flags = w.decorView.systemUiVisibility
+            @Suppress("DEPRECATION")
+            w.decorView.systemUiVisibility = if (theme.dark) {
+                flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+            } else {
+                flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            }
+        }
+    }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        applyWindowBars()
+        root?.requestApplyInsets()
+        if (root != null) body.post { applyBodyInsets() }
+    }
+
     private fun applyAppearance() {
         if (root == null) return
         theme = Prefs.theme(this, prefs)
+        applyWindowBars()
         // every field focus lands here: only touch what actually changed, so showing the keyboard
         // doesn't re-layout and re-render the whole window
         if (keyboard.theme != theme) {
@@ -259,6 +375,11 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         if (strip.theme != theme) strip.theme = theme
         if (toolbar.theme != theme) toolbar.theme = theme
         banner.theme = theme
+        if (translateButton.theme != theme) {
+            translateButton.theme = theme
+            if (com.metrokeyboard.ui.Skin.CHANNEL) translateButton.background = ChannelField(theme, resources.displayMetrics.density, hairline = true)
+            else translateButton.setBackgroundColor(theme.background)
+        }
         if (autofill.theme != theme) autofill.theme = theme
         emoji.applyTheme(theme)
         clipPanel.applyTheme(theme)
@@ -288,7 +409,8 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         outInsets.visibleTopInsets = top
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
         val touchTop = if (keyboard.popupWaitsForTap()) rootTop else top
-        outInsets.touchableRegion.set(0, touchTop, r.width, top + body.height)
+        val touchBottom = maxOf(top + body.height, window?.window?.decorView?.height ?: 0)
+        outInsets.touchableRegion.set(0, touchTop, r.width, touchBottom)
     }
 
     private fun isLandscape() =
@@ -345,7 +467,9 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
             shortcuts = !password,
             mentions = cls == InputType.TYPE_CLASS_TEXT && field == FieldKind.TEXT && !password,
         )
+        lastTranslation = null
         if (root == null) return
+        updateTranslateButton()
         mode = when (field) {
             FieldKind.NUMBER, FieldKind.PHONE, FieldKind.DATETIME -> Mode.NUMERIC
             else -> Mode.ALPHA
@@ -868,6 +992,98 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         return true
     }
 
+    // ------------------------------------------------------------------ translation
+
+    private fun updateTranslateButton() {
+        val on = prefs.getBoolean(Prefs.TRANSLATE, false) && fieldOptions.mentions
+        if (on) {
+            Translation.refresh()
+            // both word lists tell which language a text is in, also when only one is typed
+            for (l in listOf(TranslateText.TURKISH, TranslateText.ENGLISH)) if (Engines.peek(l) == null) Engines.get(this, l) {}
+        }
+        translateButton.visibility = if (on) View.VISIBLE else View.GONE
+        // the words and tools end where the button starts
+        val room = if (on) (SuggestionStripView.HEIGHT_DP * resources.displayMetrics.density).toInt() else 0
+        for (v in listOf(strip, toolbar, autofill)) {
+            val lp = v.layoutParams as FrameLayout.LayoutParams
+            if (lp.rightMargin != room) { lp.rightMargin = room; v.layoutParams = lp }
+        }
+    }
+
+    private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show()
+
+    /** the text to translate: the selection, or everything in the field ([before] and [after] the cursor) */
+    private class Source(val selected: Boolean, val before: String, val after: String) {
+        val text get() = before + after
+    }
+
+    private fun translationSource(ic: android.view.inputmethod.InputConnection): Source? {
+        if (selStart != selEnd) return ic.getSelectedText(0)?.toString()?.let { Source(true, it, "") }
+        val n = TranslateText.MAX_CHARS + 1
+        val before = ic.getTextBeforeCursor(n, 0)?.toString() ?: return null
+        val after = ic.getTextAfterCursor(n, 0)?.toString() ?: return null
+        return Source(false, before, after)
+    }
+
+    /**
+     * Translates the selection, or the whole field, into the other language and puts the result in its
+     * place. Pressed again right after, it brings the original back.
+     */
+    private fun onTranslate() {
+        if (translating) return
+        val ic = currentInputConnection ?: return
+        lastActionTime = SystemClock.uptimeMillis()
+        // the word being typed stays as it is
+        logic.onCursorMovedExternally()
+        val undo = lastTranslation
+        lastTranslation = null
+        if (undo != null && selStart == selEnd && ic.getTextBeforeCursor(undo.second.length, 0)?.toString() == undo.second) {
+            replaceAround(ic, undo.second.length, 0, undo.first)
+            return
+        }
+        val source = translationSource(ic) ?: return
+        val text = source.text
+        when {
+            text.none { it.isLetter() } -> return toast("nothing to translate yet")
+            text.length > TranslateText.MAX_CHARS -> return toast("too long: select a part to translate")
+            Translation.state == Translation.State.DOWNLOADING -> return toast("the translation model is still downloading")
+            Translation.state != Translation.State.READY -> return toast("download the translation model in settings › languages")
+        }
+        val from = TranslateText.languageOf(text, Engines.peek("tr")?.dict, Engines.peek("en")?.dict, lang)
+        val field = editorInfo
+        translating = true
+        translateButton.active = true
+        Translation.translate(text, from) { result ->
+            translating = false
+            if (root != null) translateButton.active = false
+            if (result == null) return@translate toast("couldn't translate this")
+            // another field, or the text changed meanwhile: it is left as it is
+            val now = currentInputConnection
+            if (now == null || editorInfo !== field) return@translate
+            logic.onCursorMovedExternally()
+            val cur = translationSource(now)
+            if (cur == null || cur.selected != source.selected || cur.before != source.before || cur.after != source.after) return@translate
+            if (result == text) return@translate
+            if (source.selected) {
+                lastActionTime = SystemClock.uptimeMillis()
+                now.commitText(result, 1)
+                logic.onCursorMovedExternally()
+            } else replaceAround(now, source.before.length, source.after.length, result)
+            lastTranslation = text to result
+        }
+    }
+
+    /** replaces [before] and [after] characters around the cursor with [text], in one step */
+    private fun replaceAround(ic: android.view.inputmethod.InputConnection, before: Int, after: Int, text: String) {
+        lastActionTime = SystemClock.uptimeMillis()
+        ic.beginBatchEdit()
+        ic.finishComposingText()
+        ic.deleteSurroundingText(before, after)
+        ic.commitText(text, 1)
+        ic.endBatchEdit()
+        logic.onCursorMovedExternally()
+    }
+
     // ------------------------------------------------------------------ logic listener
 
     override fun onStrip(items: List<StripItem>) {
@@ -1001,6 +1217,33 @@ class MetroIME : InputMethodService(), KeyboardView.Actions, InputLogic.Listener
         override fun finishComposing() { ic?.finishComposingText() }
         override fun commit(text: String) { ic?.commitText(text, 1) }
         override fun deleteBefore(n: Int) { ic?.deleteSurroundingText(n, 0) }
+
+        /** the word is marked as composing where it stands: nothing is deleted or written */
+        override fun composeBefore(word: String) {
+            if (!markBefore(word.length)) super.composeBefore(word)
+        }
+
+        /** one replacement instead of a deletion and an insertion, so the text around it stays as it is */
+        override fun replaceBefore(expected: String, replacement: String): Boolean {
+            if (hasSelection() || textBefore(expected.length) != expected) return false
+            if (!markBefore(expected.length)) deleteBefore(expected.length)
+            commit(replacement)
+            return true
+        }
+
+        /** makes the [n] characters before the cursor the composing region; false where the editor can't */
+        private fun markBefore(n: Int): Boolean {
+            val c = ic ?: return false
+            val end = cursor(c)
+            return end >= n && c.setComposingRegion(end - n, end)
+        }
+
+        /** where the cursor is now, asked from the editor ([selEnd] lags behind edits just made); -1 unknown */
+        private fun cursor(c: android.view.inputmethod.InputConnection): Int {
+            val t = c.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) ?: return -1
+            if (t.selectionStart < 0 || t.selectionStart != t.selectionEnd) return -1
+            return t.startOffset + t.selectionEnd
+        }
         override fun backspaceKey() {
             val c = ic ?: return
             if (selStart != selEnd) { c.commitText("", 1); return }

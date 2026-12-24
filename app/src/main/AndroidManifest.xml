@@ -3,7 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- only to download the spelling models, when asked to in the settings (engine/ModelPacks.kt) -->
+    <!-- only to download the spelling models (engine/ModelPacks.kt) and the translation model
+         (ime/Translation.kt), when asked to in the settings -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- "@" and a name offers contacts (name and number); read into memory only, never stored -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -17,6 +18,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Metro"
         tools:targetApi="31">
+
+        <!-- ML Kit would report usage figures to Google through this backend: without it nothing is sent -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            android:exported="false">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
+        </service>
 
         <activity
             android:name=".ui.SettingsActivity"

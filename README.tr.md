@@ -22,7 +22,7 @@
   </a>
   <img src="https://img.shields.io/badge/Android-8.0%2B_(API_26)-00ABA9?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Kotlin-Saf_JVM-6A00FF?style=flat-square&logo=kotlin&logoColor=white" alt="Saf Kotlin" />
-  <img src="https://img.shields.io/badge/APK-~4.6_MB-60A917?style=flat-square" alt="APK 4.6 MB" />
+  <img src="https://img.shields.io/badge/APK-~25_MB-60A917?style=flat-square" alt="APK 25 MB" />
   <img src="https://img.shields.io/badge/Gizlilik-%25100_Cihazda-FA6800?style=flat-square" alt="%100 Cihazda" />
   <img src="https://img.shields.io/badge/Diller-T%C3%BCrk%C3%A7e_%2B_English-D80073?style=flat-square" alt="Türkçe + English" />
 </p>
@@ -89,12 +89,12 @@
 ![Autofill](https://img.shields.io/badge/Android_11%2B-Otomatik_Doldurma-FA6800?style=flat-square)
 ![InPrivate](https://img.shields.io/badge/Gizli_Alan-Kay%C4%B1t_Yok-E51400?style=flat-square)
 ![Yazım Denetimi](https://img.shields.io/badge/Sistem-Yaz%C4%B1m_Denetleyici-6A00FF?style=flat-square)
-![Native Lib Yok](https://img.shields.io/badge/%C3%87al%C4%B1%C5%9Fma-Saf_Kotlin-333333?style=flat-square)
 
 - **Keskin Karo Tasarım:** İnce aralıklı düz kare tuşlar, isteğe bağlı renkli Enter/Sil tuşları ve komşu tuş ışığı, yapışkan aksan penceresi, boşluk tuşuyla hassas imleç kaydırma, isteğe bağlı rakam satırı ve yatayda bölünmüş düzen.
 - **İki Dilde Aynı Anda Yazma:** Klavye değiştirmeden Türkçe cümlelerin içinde İngilizce kelimeler yazın — birleştirilmiş öneriler, kaydırarak yazma ve çift dil koruması her iki dilin kelimelerini bozmadan korur.
 - **Tam Üretkenlik Araçları:** Word Flow (kaydırarak yazma), klasik T9 tuş takımı, dahili metin düzenleme paneli (oklar, seçim modu, kelime atlama, kes/kopyala/yapıştır, geri al/yinele), sabitlemeli pano geçmişi, metin kısayolları, `@` kişi ekleme ve cihazda tutulan yazım istatistikleri.
-- **Önce Gizlilik:** Reklam, analitik veya bulut eşitlemesi yoktur. Şifre ve gizli (InPrivate/incognito) alanlarda hiçbir kelime, pano veya istatistik kaydedilmez. İnternete **yalnızca** Ayarlar'dan kendi isteğinizle yazım modeli indirirken bağlanır.
+- **Önce Gizlilik:** Reklam, analitik veya bulut eşitlemesi yoktur. Şifre ve gizli (InPrivate/incognito) alanlarda hiçbir kelime, pano veya istatistik kaydedilmez. İnternete **yalnızca** Ayarlar'dan kendi isteğinizle yazım ya da çeviri modeli indirirken bağlanır.
+- **Çeviri Düğmesi (isteğe bağlı):** Seçili metni ya da tüm mesajı Türkçe ↔ İngilizce çevirir; Google ML Kit ile telefonda çalışır. Varsayılan olarak kapalıdır; **Ayarlar → Languages** ekranından açınca ~30 MB'lık model iner. Yeniden dokununca özgün metin geri gelir.
 
 ---
 

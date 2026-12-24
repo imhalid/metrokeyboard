@@ -47,14 +47,14 @@ class TapToCorrectTest {
 
     @Test fun spaceNeverCorrectsAWordThatWasOnlyTappedInto() {
         // while it is being typed, the same word is corrected
-        assertEquals("My whether ", Typist("en").type("my wether ").toString())
+        assertEquals("My friend ", Typist("en").type("my freind ").toString())
 
-        val t = written("my wether is bad ")
-        tapAfter(t, "wether")
-        assertTrue(t.strip.map { it.text }.contains("whether"))
+        val t = written("my freind is bad ")
+        tapAfter(t, "freind")
+        assertTrue(t.strip.map { it.text }.contains("friend"))
         // written earlier and left alone: it is the user's word, space keeps it
         t.type(" ")
-        assertEquals("My wether  is bad ", t.toString())
+        assertEquals("My freind  is bad ", t.toString())
     }
 
     @Test fun typingIntoATappedWordMakesItCorrectableAgain() {

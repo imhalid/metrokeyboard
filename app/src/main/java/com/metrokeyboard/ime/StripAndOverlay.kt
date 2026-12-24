@@ -595,6 +595,20 @@ object StripIcons {
         c.drawLine(cx - w * 0.5f, cy + s * 0.45f, cx + w * 0.2f, cy + s * 0.45f, p)
     }
 
+    /** translation: two arrows, one each way */
+    val translate = StripToolbar.Icon { c, cx, cy, s, p ->
+        val w = s * 0.95f
+        val a = s * 0.38f
+        val up = cy - s * 0.42f
+        val down = cy + s * 0.42f
+        c.drawLine(cx - w, up, cx + w, up, p)
+        c.drawLine(cx + w - a, up - a, cx + w, up, p)
+        c.drawLine(cx + w - a, up + a, cx + w, up, p)
+        c.drawLine(cx - w, down, cx + w, down, p)
+        c.drawLine(cx - w + a, down - a, cx - w, down, p)
+        c.drawLine(cx - w + a, down + a, cx - w, down, p)
+    }
+
     /** text editing: an I-beam cursor between two small arrowheads */
     val textEdit = StripToolbar.Icon { c, cx, cy, s, p ->
         val h = s * 0.85f

@@ -39,6 +39,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.metrokeyboard.engine.ModelPacks
+import com.metrokeyboard.ime.Translation
 import com.metrokeyboard.ime.ClipStore
 import com.metrokeyboard.ime.Engines
 import com.metrokeyboard.ime.Languages
@@ -105,6 +106,8 @@ class SettingsActivity : Activity() {
         prefs = getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
         activePage = savedInstanceState?.getInt(STATE_PAGE, 0) ?: 0
         ModelPacks.listen(onModels)
+        Translation.listen(onTranslation)
+        if (prefs.getBoolean(Prefs.TRANSLATE, false)) Translation.refresh()
         build()
         if (!Skin.CHANNEL) {
             val routes = savedInstanceState?.getStringArrayList(STATE_STACK)
@@ -268,7 +271,7 @@ class SettingsActivity : Activity() {
         text(
             "Everything happens on this phone. What you type never leaves it, " +
                 "and nothing is learned or kept from password or private fields. " +
-                "The keyboard goes online only to download a spelling model when you ask it to.",
+                "The keyboard goes online only to download a spelling or translation model when you ask it to.",
             16f, Fonts.regular(this), top = 20,
         ).setLineSpacing(3 * dp, 1f)
         text("credits", 15f, Fonts.semibold(this), top = 28, color = theme.accent)
@@ -277,6 +280,7 @@ class SettingsActivity : Activity() {
             "FrequencyWords" to "Hermit Dave · CC BY-SA 4.0",
             "tinyfix-tr" to "Zemberek · Apache 2.0",
             "tinyfix-en" to "MIT",
+            "ML Kit translation" to "Google · ML Kit terms",
         )) {
             text(what, 20f, Fonts.semilight(this), top = 12)
             text(who, 14f, Fonts.regular(this), top = 1, color = theme.subText)
@@ -432,6 +436,8 @@ class SettingsActivity : Activity() {
         showBoth()
         refreshers += showBoth
 
+        translationSetting()
+
         spacer(18)
         navRow("spelling models", { modelsSummary() }) { open("models") }
         navRow("spell checker", { "how other apps check your spelling" }) {
@@ -439,6 +445,40 @@ class SettingsActivity : Activity() {
                 .onFailure { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
     }
+
+    /**
+     * Turkish <-> English translation: turning it on puts its button in the bar and downloads the model,
+     * turning it off deletes the model. The line under it says how far that is; a tap tries again.
+     */
+    private fun translationSetting() {
+        toggle("translate button", prefs.getBoolean(Prefs.TRANSLATE, false)) { on ->
+            prefs.edit().putBoolean(Prefs.TRANSLATE, on).apply()
+            if (on) Translation.download() else Translation.delete()
+            refreshTop()
+        }
+        hint("Turkish ↔ English: translates the selected text or the whole message, on the phone. Tap it again to go back. " +
+            "Turning it on downloads a model from Google (about 30 MB)")
+        val status = text("", 14f, Fonts.regular(this), top = 4, color = if (Skin.CHANNEL) ChannelUi.accentInk(theme) else theme.accent)
+        val update = {
+            status.visibility = if (prefs.getBoolean(Prefs.TRANSLATE, false)) View.VISIBLE else View.GONE
+            val retry = Translation.state == Translation.State.FAILED || Translation.state == Translation.State.MISSING
+            status.text = when (Translation.state) {
+                Translation.State.READY -> "model downloaded"
+                Translation.State.DOWNLOADING -> "downloading the model…"
+                Translation.State.FAILED -> "download failed · tap to try again"
+                Translation.State.MISSING -> "model not downloaded · tap to download"
+                Translation.State.UNKNOWN -> ""
+            }
+            status.setOnClickListener(if (retry) View.OnClickListener { Translation.download() } else null)
+            status.isClickable = retry
+        }
+        update()
+        refreshers += update
+    }
+
+    private fun refreshTop() = (stack.lastOrNull()?.refresh ?: rootRefresh).forEach { it() }
+
+    private val onTranslation: () -> Unit = { refreshTop() }
 
     /** a language in the list: its name, dimmed when off, and what it does under it */
     private fun languageRow(l: Languages.Lang) {
@@ -534,13 +574,11 @@ class SettingsActivity : Activity() {
         for (pack in ModelPacks.all) modelBlock(pack)
         spacer(22)
         hint("Downloaded from Hugging Face at a fixed version and checked before they're used. " +
-            "This is the only time the keyboard goes online; what you type never leaves the phone.")
+            "Apart from the translation model, this is the only time the keyboard goes online; what you type never leaves the phone.")
     }
 
     /** refreshes the live top screen whenever a model download progresses, finishes or is deleted */
-    private val onModels: (ModelPacks.Pack) -> Unit = {
-        (stack.lastOrNull()?.refresh ?: rootRefresh).forEach { it() }
-    }
+    private val onModels: (ModelPacks.Pack) -> Unit = { refreshTop() }
 
     /**
      * One model: its name and what it does, how big it is and whether it's here, a progress line while it
@@ -733,6 +771,7 @@ class SettingsActivity : Activity() {
 
     override fun onDestroy() {
         ModelPacks.unlisten(onModels)
+        Translation.unlisten(onTranslation)
         super.onDestroy()
     }
 
@@ -900,6 +939,7 @@ class SettingsActivity : Activity() {
             toggle("both languages at once", prefs.getBoolean(Prefs.BOTH_LANGUAGES, false)) { prefs.edit().putBoolean(Prefs.BOTH_LANGUAGES, it).apply() }
             text("suggest and flow both without switching", 13f, Fonts.regular(this), top = 2, color = note)
         }
+        translationSetting()
 
         header("spelling")
         toggle("suggestions", prefs.getBoolean(Prefs.SUGGESTIONS, true)) { prefs.edit().putBoolean(Prefs.SUGGESTIONS, it).apply() }
@@ -960,7 +1000,7 @@ class SettingsActivity : Activity() {
         text(
             "Selawik (Microsoft, OFL) · FrequencyWords (CC BY-SA 4.0)\n" +
                 "tinyfix-tr (Zemberek, Apache 2.0) · tinyfix-en (MIT)\n" +
-                "What you type never leaves the phone; it goes online only to download a spelling model you ask for. " +
+                "What you type never leaves the phone; it goes online only to download a spelling or translation model you ask for. " +
                 "Nothing is saved in password or private fields.",
             13f, Fonts.regular(this), color = theme.subText,
         )

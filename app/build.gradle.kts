@@ -17,9 +17,15 @@ android {
         applicationId = "com.imhalid.tiletype"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // the translator's native library is the only one: no 32-bit x86 phones are left to carry it for
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
+    packaging {
+        // compressed in the APK: the sideload build carries every ABI
+        jniLibs.useLegacyPackaging = true
     }
 
     signingConfigs {
@@ -82,5 +88,7 @@ android {
 dependencies {
     // sign-in chips from the autofill service in the bar (Android 11+ inline suggestions)
     implementation("androidx.autofill:autofill:1.1.0")
+    // Turkish <-> English translation on the phone (off by default; its model is downloaded from the settings)
+    implementation("com.google.mlkit:translate:17.0.3")
     testImplementation("junit:junit:4.13.2")
 }

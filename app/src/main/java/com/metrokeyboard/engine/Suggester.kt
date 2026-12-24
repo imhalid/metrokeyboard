@@ -91,11 +91,15 @@ class Suggester(
     private var rowB = FloatArray(MAX_LEN + 2)
     private var rowC = FloatArray(MAX_LEN + 2)
 
-    /** Thread-safe: the dictionary may be read by the keyboard's worker thread and the spell checker. */
-    fun suggest(typedRaw: String, limit: Int = 8, allowAutoCorrect: Boolean = true): SuggestResult =
-        synchronized(dict) { suggestLocked(typedRaw, limit, allowAutoCorrect) }
+    /**
+     * [checked]: a spelling engine that knows (nearly) every word of the language has the last word on
+     * the correction, so an unknown word may be corrected more freely than on the word list alone.
+     *
+     * Thread-safe: the dictionary may be read by the keyboard's worker thread and the spell checker. */
+    fun suggest(typedRaw: String, limit: Int = 8, allowAutoCorrect: Boolean = true, checked: Boolean = false): SuggestResult =
+        synchronized(dict) { suggestLocked(typedRaw, limit, allowAutoCorrect, checked) }
 
-    private fun suggestLocked(typedRaw: String, limit: Int, allowAutoCorrect: Boolean): SuggestResult {
+    private fun suggestLocked(typedRaw: String, limit: Int, allowAutoCorrect: Boolean, checked: Boolean): SuggestResult {
         if (typedRaw.isEmpty()) return SuggestResult.EMPTY
         val typed = dict.lower(typedRaw)
         val inDict = dict.contains(typed) || history?.isLearned(typed) == true
@@ -118,7 +122,7 @@ class Suggester(
         pool.remove(typed)
         val ordered = pool.values.sortedWith(compareByDescending<Candidate> { it.rank }.thenBy { it.word })
 
-        val correction = if (allowAutoCorrect) pickAutoCorrection(typed, inDict, ordered) else null
+        val correction = if (allowAutoCorrect) pickAutoCorrection(typed, inDict, ordered, checked) else null
 
         val out = ArrayList<String>()
         val ranks = ArrayList<Float>()
@@ -151,7 +155,7 @@ class Suggester(
     private fun result(typedRaw: String, inDict: Boolean, correction: String?, out: List<String>, ranks: List<Float> = emptyList()) =
         SuggestResult(typedRaw, inDict, correction?.let { applyCase(typedRaw, dict.display(it)) }, out, ranks)
 
-    private fun pickAutoCorrection(typed: String, inDict: Boolean, ordered: List<Candidate>): String? {
+    private fun pickAutoCorrection(typed: String, inDict: Boolean, ordered: List<Candidate>, checked: Boolean): String? {
         if (history?.isProtected(typed) == true) return null
         if (!typed.all { it.isLetter() || it == '\'' }) return null
         if (inDict) {
@@ -164,7 +168,7 @@ class Suggester(
             // a word the user keeps writing as it is (2+ times) is theirs, however rare
             val ownWord = history?.isLearned(typed) == true || (history?.count(typed) ?: 0) >= 2
             if (typedScore < RARE && !ownWord && typed.length >= 3) {
-                val maxCost = if (typedScore < VERY_RARE) 1.15f else 0.6f
+                val maxCost = if (typedScore < VERY_RARE && typed.length >= 7) 1.15f else 0.6f
                 val fix = ordered.firstOrNull { !it.isCompletion && it.cost <= maxCost && dict.score(it.word) >= typedScore + 0.3f }
                 // a rare "word" that starts a common one is usually that word cut short ("gove" -> government)
                 val startsCommon = ordered.any { it.isCompletion && dict.score(it.word) >= 0.55f }
@@ -187,15 +191,29 @@ class Suggester(
             // a missing apostrophe or accent ("im" -> I'm, "cant" -> can't) is always fixed
             if (!addsOnlyMarks(typed, best) && isStartOfCommonWord(ordered, best.word)) return null
         }
-        val maxCost = when {
-            typed.length <= 2 -> 0.65f
-            typed.length == 3 -> 1.0f
-            typed.length <= 5 -> 1.35f
-            else -> 1.9f
-        }
         val cost = if (best.isCompletion) 1f else best.cost
+        val learned = history?.isLearned(best.word) == true
+        // missing accents and apostrophes are the one thing that is almost never a different word
+        if (!best.isCompletion && addsOnlyMarks(typed, best)) return best.word.takeIf { learned || dict.score(it) >= 0.2f }
+        // The typed word is unknown, which does not make it wrong: the list has no room for every name,
+        // inflection and rare word. A wrong correction costs more than a missed one (the bar still
+        // offers the word), so only a slip that is small for the word's length is corrected ...
+        val maxCost = when {
+            typed.length <= 3 -> 0.65f
+            typed.length <= 5 -> 1.0f
+            checked -> 1.35f
+            else -> 1.25f
+        }
         if (cost > maxCost) return null
-        if (dict.score(best.word) < 0.2f && history?.isLearned(best.word) != true) return null
+        // ... into a word common enough to be what was meant (the bigger the change, the more common) ...
+        val far = cost > 0.75f
+        val common = if (checked) (if (far) 0.45f else 0.35f) else (if (far) 0.52f else 0.45f)
+        if (!learned && dict.score(best.word) < common) return null
+        // ... that no other word competes with ...
+        val margin = if (checked) 0.04f else 0.07f
+        if (ordered.any { it !== best && !it.isCompletion && it.rank > best.rank - margin && it.cost <= best.cost + 0.3f }) return null
+        // ... and never a Turkish word into the same stem with another ending
+        if (!checked && !learned && !best.isCompletion && dict.language == "tr" && changesEnding(typed, best.word)) return null
         return best.word
     }
 
@@ -214,6 +232,21 @@ class Suggester(
             if (a != b && (KeyboardGeometry.baseLetter(b) == b || KeyboardGeometry.baseLetter(a) != a)) return false
         }
         return true
+    }
+
+    /**
+     * Only the ending differs, both ways a possible inflection of one stem ("götüreceğimi" next to
+     * "götüreceğini"): Turkish has far more endings than any word list, so the typed one is likely meant.
+     * A swap or an extra letter is a slip wherever it is.
+     */
+    private fun changesEnding(typed: String, fix: String): Boolean {
+        var p = 0
+        while (p < typed.length && p < fix.length && typed[p] == fix[p]) p++
+        if (p < 3 || p < typed.length - ENDING) return false
+        val a = typed.substring(p)
+        val b = fix.substring(p)
+        if (a.length == b.length && a.toCharArray().sorted() == b.toCharArray().sorted()) return false
+        return a.length <= b.length
     }
 
     /** some completion of the typed letters is common, and at least about as common as [fix] */
@@ -419,6 +452,8 @@ class Suggester(
     private fun deleteCost(a: String, i: Int): Float = when {
         a[i] == '\'' -> 0.3f
         i > 0 && a[i] == a[i - 1] -> 0.55f  // key bounced: "helllo"
+        // the finger caught the key next to the one it pressed: "helklo"
+        i > 0 && subCost(a[i], a[i - 1]) == 0.6f || i + 1 < a.length && subCost(a[i], a[i + 1]) == 0.6f -> 0.7f
         else -> 1f
     }
 
@@ -462,10 +497,12 @@ class Suggester(
     companion object {
         const val MAX_COST = 2.0f
         const val ACCENT_COST = 0.2f
-        const val TRANSPOSE_COST = 0.6f
+        const val TRANSPOSE_COST = 0.5f
         const val COST_WEIGHT = 0.55f
         const val RARE = 0.47f
         const val VERY_RARE = 0.36f
+        /** letters at the end of a Turkish word that may be another suffix */
+        const val ENDING = 4
         const val MAX_LEN = 30
         /** an apostrophe or one accent away */
         const val NEAR_IDENTICAL = 0.3f

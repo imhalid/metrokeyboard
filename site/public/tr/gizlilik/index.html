@@ -29,8 +29,8 @@
   <div class="summary">
     <ul>
       <li>Yazdığınız hiçbir şey bize ya da başka birine gönderilmez.</li>
-      <li>Reklam, analiz, hata raporlama, hesap ya da üçüncü taraf SDK yoktur.</li>
-      <li>Uygulama yalnızca bir yazım modelini indirmeyi seçtiğinizde internete bağlanır.</li>
+      <li>Reklam, analiz, hata raporlama ya da hesap yoktur. Tek üçüncü taraf kitaplık, isteğe bağlı çeviri düğmesi için Google ML Kit'tir.</li>
+      <li>Uygulama yalnızca bir yazım ya da çeviri modelini indirmeyi seçtiğinizde internete bağlanır.</li>
       <li>Şifre ve gizli alanlarda hiçbir şey öğrenilmez ve saklanmaz.</li>
     </ul>
   </div>
@@ -54,8 +54,9 @@
   <p>Şifre alanlarında ve uygulamaların gizli olarak işaretlediği alanlarda (örneğin tarayıcının gizli sekmeleri) klavye kelime öğrenmez, istatistik tutmaz ve pano geçmişine bir şey eklemez.</p>
 
   <h2>4. İnternet erişimi</h2>
-  <p>Uygulamanın internet izni tek bir amaç içindir: Ayarlar → languages → spelling models ekranında <em>download</em> düğmesine dokunduğunuzda isteğe bağlı yazım modellerini indirmek. Dosyalar <a href="https://huggingface.co">Hugging Face</a>'ten sabit sürümleriyle alınır ve kullanılmadan önce SHA-256 özetiyle doğrulanır.</p>
-  <p>Bu istekler yazdığınız hiçbir metni ve uygulamadan hiçbir kişisel veriyi içermez. Her web isteğinde olduğu gibi Hugging Face IP adresinizi ve temel istek bilgilerini görür; ayrıntılar için <a href="https://huggingface.co/privacy">Hugging Face gizlilik politikasına</a> bakın. Klavye başka hiçbir zaman internete bağlanmaz.</p>
+  <p>Uygulamanın internet izni tek bir amaç içindir: istediğiniz isteğe bağlı modelleri indirmek. Yazım modelleri, Ayarlar → languages → spelling models ekranında <em>download</em> düğmesine dokunduğunuzda iner. Dosyalar <a href="https://huggingface.co">Hugging Face</a>'ten sabit sürümleriyle alınır ve kullanılmadan önce SHA-256 özetiyle doğrulanır.</p>
+  <p>Bu istekler yazdığınız hiçbir metni ve uygulamadan hiçbir kişisel veriyi içermez. Her web isteğinde olduğu gibi Hugging Face IP adresinizi ve temel istek bilgilerini görür; ayrıntılar için <a href="https://huggingface.co/privacy">Hugging Face gizlilik politikasına</a> bakın.</p>
+  <p>Çeviri düğmesi varsayılan olarak kapalıdır. Ayarlar → languages ekranında açtığınızda ML Kit kitaplığı aracılığıyla Google'dan Türkçe–İngilizce bir model (yaklaşık 30 MB) iner; Google IP adresinizi ve temel istek bilgilerini görür, ayrıntılar için <a href="https://policies.google.com/privacy">Google gizlilik politikasına</a> bakın. Çeviri telefonunuzda yapılır: metin Google'a ya da başka birine gönderilmez, kitaplığın kullanım raporlaması bu uygulamada devre dışıdır. Düğmeyi kapatmak modeli siler. Klavye başka hiçbir zaman internete bağlanmaz.</p>
 
   <h2>5. İzinler</h2>
   <ul>

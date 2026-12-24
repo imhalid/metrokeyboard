@@ -34,6 +34,16 @@ interface TextSink {
         commit(replacement)
         return true
     }
+
+    /**
+     * Makes the finished [word] right before the cursor the composing region again. The text must not
+     * change on the way where the editor can help it: some editors (web pages, chat boxes) drop the
+     * space before a word that is deleted and written anew, and it ends up joined to the word before.
+     */
+    fun composeBefore(word: String) {
+        deleteBefore(word.length)
+        setComposing(word)
+    }
 }
 
 enum class ShiftState { OFF, ON, LOCKED }
@@ -117,6 +127,8 @@ class InputLogic(editor: TextSink) {
         override fun replaceBefore(expected: String, replacement: String): Boolean =
             e.replaceBefore(expected, replacement).also { if (it) grow(replacement.length - expected.length) }
 
+        override fun composeBefore(word: String) { composingLen = word.length; e.composeBefore(word) }
+
         /** how many chars a backspace took, from the text before the cursor before and after it */
         private fun deleted(before: String, after: String): Int {
             if (before.length < PROBE) return before.length - after.length
@@ -178,6 +190,16 @@ class InputLogic(editor: TextSink) {
      * written earlier and left alone is the user's. Typing a letter into it clears this.
      */
     private var composingTapped = false
+    /**
+     * The word was finished before and the user only came back to it (backspace over the space after
+     * it, or a tap) without changing a letter: what stands there was seen and is not corrected again.
+     */
+    private var composingUntouched = false
+    /**
+     * The last thing the user did was delete: they are looking at what stands there, so a pause doesn't
+     * let the sentence pass rewrite it (or join the word they went back to with the one before it).
+     */
+    private var deleting = false
     /** letters typed in a field without suggestions (they are committed one by one, never composing) */
     private var rawRun = 0
     private var rawHasLetter = false
@@ -279,6 +301,8 @@ class InputLogic(editor: TextSink) {
         flowPending = null
         composingResumed = false
         composingTapped = false
+        composingUntouched = false
+        deleting = false
         rawRun = 0
         rawHasLetter = false
         t9Nexts = 0
@@ -301,9 +325,23 @@ class InputLogic(editor: TextSink) {
     /** the same word looked up in every language being typed (see [extraSuggesters]) */
     private fun suggestAll(s: Suggester, typed: String, limit: Int = 8, allow: Boolean = true): SuggestResult {
         val extra = extraSuggesters
-        val mine = s.suggest(typed, limit, allow)
-        if (extra.isEmpty()) return mine
-        return SuggestResult.merge(listOf(mine) + extra.map { it.suggest(typed, limit, allow) }, limit)
+        val en = englishFix?.takeIf { englishOn }
+        val mine = s.suggest(typed, limit, allow, checked = en != null || tinyfixOn)
+        val res = if (extra.isEmpty()) mine
+        else SuggestResult.merge(listOf(mine) + extra.map { it.suggest(typed, limit, allow) }, limit)
+        return if (en != null) withEnglishWords(res, en) else res
+    }
+
+    /**
+     * English tinyfix's word list is far longer than the dictionary's: a word it knows ("shrub",
+     * "harrowing") is not a slip for a more common one. Only a left-out apostrophe is still put back
+     * ("cant" -> "can't"). While the engine is busy the word stays as typed.
+     */
+    private fun withEnglishWords(res: SuggestResult, en: TinyfixEn): SuggestResult {
+        val fix = res.autoCorrection ?: return res
+        if (fix.replace("'", "").equals(res.typed, ignoreCase = true)) return res
+        if (en.knows(res.typed) == false) return res
+        return res.copy(typedIsWord = true, autoCorrection = null, candidates = (listOf(res.typed) + res.candidates).distinct(), ranks = emptyList())
     }
 
     /**
@@ -379,6 +417,7 @@ class InputLogic(editor: TextSink) {
     }
 
     fun onChar(c: String, caseable: Boolean = true) {
+        deleting = false
         val ch = c[0]
         tick()
         lastCorrection = null
@@ -396,6 +435,7 @@ class InputLogic(editor: TextSink) {
             autoSpaced = false
             // typing into a tapped word makes it a word being written again
             composingTapped = false
+            composingUntouched = false
             val out = if (shift != ShiftState.OFF && caseable) c.uppercase(locale) else c
             composing.append(out)
             if (suggestionsOn) sink.setComposing(composing.toString()) else {
@@ -505,6 +545,11 @@ class InputLogic(editor: TextSink) {
 
     fun onBackspace() {
         tick()
+        deleting = true
+        // a pass on its way judged the text before this
+        sentenceSeq++
+        pendingFixes = null
+        lastSentenceWindow = null
         sink.beginBatch()
         try {
             val corr = lastCorrection
@@ -513,9 +558,7 @@ class InputLogic(editor: TextSink) {
             if (corr != null && composing.isEmpty() && fresh) {
                 lastCorrection = null
                 val expect = corr.corrected + corr.separator
-                if (sink.textBefore(expect.length) == expect) {
-                    sink.deleteBefore(expect.length)
-                    sink.commit(corr.typed + corr.separator)
+                if (sink.replaceBefore(expect, corr.typed + corr.separator)) {
                     if (corr.expansion) uncountExpansion(corr.typed, corr.corrected)
                     else count { add(TypingStats.Stat.CORRECTIONS_UNDONE, 1) }
                     if (corr.passAt != null) {
@@ -555,6 +598,7 @@ class InputLogic(editor: TextSink) {
                     sink.setComposing("")
                     sink.finishComposing()
                 } else {
+                    composingUntouched = false
                     val cp = composing.codePointBefore(composing.length)
                     composing.setLength(composing.length - Character.charCount(cp))
                     if (composing.isEmpty()) {
@@ -592,18 +636,19 @@ class InputLogic(editor: TextSink) {
         val after = sink.textAfter(1)
         if (after.isNotEmpty() && isWordChar(after[0])) return
         composingContext = null
-        sink.deleteBefore(word.length)
-        sink.setComposing(word)
+        sink.composeBefore(word)
         composing.setLength(0)
         composing.append(word)
         composingResumed = true
         composingTapped = tapped
+        composingUntouched = true
         lastCommittedWord = previousWordBefore(before.substring(0, start))
     }
 
     /** @param traceUm how far the finger travelled for it, in micrometres ([TypingStats.traceMicrometres]) */
     fun onGesture(candidates: List<String>, traceUm: Long = 0) {
         if (candidates.isEmpty()) return
+        deleting = false
         tick()
         endRawWord()
         sink.startTyping()
@@ -664,6 +709,7 @@ class InputLogic(editor: TextSink) {
     /** a letter key (2-9) of the phone keypad */
     fun onT9Key(digit: Char) {
         val engine = t9 ?: return
+        deleting = false
         tick()
         sink.startTyping()
         sink.beginBatch()
@@ -761,6 +807,7 @@ class InputLogic(editor: TextSink) {
     }
 
     fun onPick(item: StripItem) {
+        deleting = false
         tick()
         item.contact?.let { insertContact(it); return }
         if (item.expansion) {
@@ -819,6 +866,7 @@ class InputLogic(editor: TextSink) {
         }
         composingResumed = false
         composingTapped = false
+        composingUntouched = false
         val lower = dictLower(word)
         if (item.literal && typed.isNotEmpty()) learn(lower)
         recorder?.recordWord(lower, lastCommittedWord)
@@ -855,11 +903,12 @@ class InputLogic(editor: TextSink) {
         val win = if (tinyfixOn && !wasT9) wordWindow(typed) else null
         var spanFixes: List<TurkishAutocorrect.Fix> = emptyList()
         var valid = false
-        // a word only tapped into is left as it is: the user wrote it and moved on
-        if (autoCorrect && autoCorrectOn && !wasT9 && !composingTapped && !isTrigger(typed) && isOtherLanguageWord(typed)) {
+        // a word only come back to is left as it is: the user wrote it and moved on
+        val leaveAlone = composingTapped || composingUntouched
+        if (autoCorrect && autoCorrectOn && !wasT9 && !leaveAlone && !isTrigger(typed) && isOtherLanguageWord(typed)) {
             // a word of the other language being typed: it is already spelled right, in its own language
             valid = true
-        } else if (autoCorrect && autoCorrectOn && !wasT9 && !composingTapped && !isTrigger(typed)) {
+        } else if (autoCorrect && autoCorrectOn && !wasT9 && !leaveAlone && !isTrigger(typed)) {
             val r = win?.let { tinyfix?.wordResult(it.text, it.wordStart, settings.sentenceRules) }
             if (r != null) {
                 spanFixes = r.fixes.filter { usable(it, win.text) }
@@ -886,11 +935,13 @@ class InputLogic(editor: TextSink) {
             val replacement = fixed.substring(from)
             val committedPart = win.wordStart - from
             if (committedPart > 0) {
-                sink.setComposing("")
+                // the word stays in the text as it is, then the whole span is replaced at once
                 sink.finishComposing()
-                sink.deleteBefore(committedPart)
-            }
-            sink.commit(replacement + separator)
+                if (!sink.replaceBefore(original, replacement + separator)) {
+                    sink.deleteBefore(original.length)
+                    sink.commit(replacement + separator)
+                }
+            } else sink.commit(replacement + separator)
             lastCorrection = Correction(original, replacement, separator, tinyfix = spanFixes.map { it.original })
             var shift = 0
             for (f in spanFixes) {
@@ -908,10 +959,13 @@ class InputLogic(editor: TextSink) {
         if (wasT9) countT9(final, t9Presses) else if (!composingResumed) countTapped(final)
         if (lastCorrection != null) count { add(TypingStats.Stat.AUTOCORRECTIONS, 1) }
         composingResumed = false
+        composingTapped = false
+        composingUntouched = false
         val lower = dictLower(final)
         if (lower.any { it.isLetter() }) {
             val h = recorder
-            if (h != null && settings.learnWords && field.suggestions) {
+            // (coming back to a word is not writing it once more)
+            if (h != null && settings.learnWords && field.suggestions && !leaveAlone) {
                 h.recordWord(lower, lastCommittedWord)
                 val known = suggester?.dict?.contains(lower) == true || h.isLearned(lower) || valid ||
                     isOtherLanguageWord(lower)
@@ -1293,7 +1347,7 @@ class InputLogic(editor: TextSink) {
     }
 
     /** the typing paused (about a second, the IME's timer): the sentence so far is checked as a whole */
-    fun onTypingPause() = requestSentencePass()
+    fun onTypingPause() { if (!deleting) requestSentencePass() }
 
     /** dictated words (not this logic's) are composing at the cursor: no sentence pass touches the text meanwhile */
     private var externalComposing = false

@@ -147,7 +147,7 @@ class TypingStatsTest {
 
     @Test fun backspacingIntoAWordDoesNotCountItAgain() {
         val t = typist().type("hello ")
-        t.type("\b\b").type("p ")
+        t.type("\b\b\b").type("p ")
         assertEquals("Help ", t.toString())
         assertEquals(1, t.stats.total[Stat.WORDS_TAPPED])
     }

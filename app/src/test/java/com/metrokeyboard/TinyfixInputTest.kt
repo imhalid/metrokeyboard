@@ -48,10 +48,10 @@ class TinyfixInputTest {
     }
 
     @Test fun validRareInflectionIsNotCorrected() {
-        // the dictionary alone turns it into its nearest word
-        assertEquals("düşünebilirsiniz", Fixtures.suggester("tr").suggest("düşünebilirdiniz").autoCorrection)
-        assertEquals("Bunu düşünebilirsiniz ", Typist("tr").type("bunu düşünebilirdiniz ").toString())
-        // the morphology knows it: tinyfix vetoes the dictionary's correction
+        // the dictionary alone doesn't know it, but only the ending differs from a word it knows: left as typed
+        assertEquals(null, Fixtures.suggester("tr").suggest("düşünebilirdiniz").autoCorrection)
+        assertEquals("Bunu düşünebilirdiniz ", Typist("tr").type("bunu düşünebilirdiniz ").toString())
+        // the morphology knows it: and the typing goes on the same with tinyfix
         val t = typist().type("bunu düşünebilirdiniz ")
         assertEquals("Bunu düşünebilirdiniz ", t.toString())
         // the bar shows it as a word (bold, nothing to learn), and typing it again doesn't learn it

@@ -29,8 +29,8 @@
   <div class="summary">
     <ul>
       <li>Nothing you type is sent to us or to anyone else.</li>
-      <li>There are no ads, no analytics, no crash reporting, no accounts and no third-party SDKs.</li>
-      <li>The app goes online only when you choose to download a spelling model.</li>
+      <li>There are no ads, no analytics, no crash reporting and no accounts. The one third-party library is Google ML Kit, for the optional translate button.</li>
+      <li>The app goes online only when you choose to download a spelling or translation model.</li>
       <li>Nothing is learned or stored from password and private fields.</li>
     </ul>
   </div>
@@ -54,8 +54,9 @@
   <p>In password fields and in fields that apps mark as private (for example incognito browser tabs), the keyboard does not learn words, does not record statistics and does not keep anything in clipboard history.</p>
 
   <h2>4. Internet access</h2>
-  <p>The app has the Internet permission for one purpose: downloading the optional spelling models when you tap <em>download</em> in Settings → languages → spelling models. The files are fetched from <a href="https://huggingface.co">Hugging Face</a> at fixed versions and checked against a SHA-256 hash before use.</p>
-  <p>These requests contain no text you typed and no personal data from the app. As with any web request, Hugging Face receives your IP address and basic request information; see the <a href="https://huggingface.co/privacy">Hugging Face privacy policy</a>. The keyboard does not go online at any other time.</p>
+  <p>The app has the Internet permission for one purpose: downloading optional models you ask for. Spelling models are downloaded when you tap <em>download</em> in Settings → languages → spelling models. The files are fetched from <a href="https://huggingface.co">Hugging Face</a> at fixed versions and checked against a SHA-256 hash before use.</p>
+  <p>These requests contain no text you typed and no personal data from the app. As with any web request, Hugging Face receives your IP address and basic request information; see the <a href="https://huggingface.co/privacy">Hugging Face privacy policy</a>.</p>
+  <p>The translate button is off by default. Turning it on in Settings → languages downloads a Turkish–English model (about 30 MB) from Google through the ML Kit library; Google receives your IP address and basic request information, see <a href="https://policies.google.com/privacy">Google's privacy policy</a>. Translation itself runs on your phone: the text is not sent to Google or anyone else, and the library's usage reporting is disabled in this app. Turning the button off deletes the model. The keyboard does not go online at any other time.</p>
 
   <h2>5. Permissions</h2>
   <ul>

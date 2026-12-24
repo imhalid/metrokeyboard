@@ -49,10 +49,13 @@ class TinyfixEn(private val engine: EnglishTinyfix) {
     fun clearIgnored() = changeIgnored("", false)
 
     /** [word] is known to tinyfix-en's word list, British/newer rules or ignore list; false when busy */
-    fun isKnown(word: String, waitMs: Long = LONG_WAIT): Boolean {
+    fun isKnown(word: String, waitMs: Long = LONG_WAIT): Boolean = knows(word, waitMs) ?: false
+
+    /** like [isKnown], but null when the engine stayed busy for [waitMs] (short enough for the UI thread) */
+    fun knows(word: String, waitMs: Long = SHORT_WAIT): Boolean? {
         val w = word.trim()
         if (w.isEmpty()) return false
-        if (!lock.tryLock(waitMs, TimeUnit.MILLISECONDS)) return false
+        if (!lock.tryLock(waitMs, TimeUnit.MILLISECONDS)) return null
         try {
             applyIgnoreChanges()
             return engine.isKnown(w)
@@ -78,6 +81,7 @@ class TinyfixEn(private val engine: EnglishTinyfix) {
 
     companion object {
         const val LONG_WAIT = 5_000L
+        const val SHORT_WAIT = 8L
 
         private fun toFix(f: EnFix): Fix {
             val context = f.kind == EnFix.Kind.CONTEXT
